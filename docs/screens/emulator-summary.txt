@@ -1,0 +1,29 @@
+端末：Android 16（API 36）
+画面：emulator-01-no-consent.png
+同意の画面は出ませんでした（この地域・端末では不要と判定された）
+OK  広告の準備ができた（テスト用ID）（{"mode":"test","ready":true,"bannerShown":false,"bannerHeight":0,"banner":0,"interstitial":0}）
+OK  広告のIDはテスト用（デバッグ版）
+OK  現在地の説明カードが出る
+画面：emulator-02-location-card.png
+OK  現在地が取れた
+OK  地図に店のピンが出る（45 個）
+OK  地図の画面ではバナーを出さない
+画面：emulator-03-map.png
+OK  リストの上部にテストバナーが出る（{"mode":"test","ready":true,"bannerShown":true,"bannerHeight":64,"banner":1,"interstitial":0}）
+OK  バナーの高さぶん画面の中身が下がる（--ad-top 72px）
+画面：emulator-04-list-banner.png
+OK  記録の入力ではバナーを出さない（1回目）
+画面：emulator-05-record-edit.png
+OK  記録の入力ではバナーを出さない（2回目）
+OK  記録の入力ではバナーを出さない（3回目）
+OK  3回目の保存のあとにテストの全画面広告が出る（topResumedActivity=ActivityRecord{266674880 u0 io.github.fullmoonsatoshisudo.ramenjunreicho/com.google.android.gms.ads.AdActivity t97}）
+画面：emulator-06-interstitial.png
+OK  全画面広告を閉じるとアプリに戻る
+OK  記録が3件ある
+OK  記録の一覧の上部にバナーが出る
+画面：emulator-07-records.png
+画面：emulator-08-zukan.png
+OK  クラッシュが無い
+OK  JS のエラーが無い
+
+すべて OK

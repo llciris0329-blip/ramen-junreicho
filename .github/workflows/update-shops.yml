@@ -1,0 +1,34 @@
+# 週1回、OpenStreetMap からラーメン店のデータを取り込み直す（Overpass API へは1回だけ、控えめに問い合わせる）。
+# tools/update-osm.mjs → data-work/osm-raw-<日付>.json・prefectures-<日付>.json → src/data/shops.json を作り直し、
+# テストが通れば main にコミットする。件数が大きく減ったとき（Overpass の不調など）は更新しない。
+name: 店舗データの更新（週1回）
+on:
+  schedule:
+    - cron: '30 18 * * 0'  # 毎週月曜 3:30（日本時間）
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: update-shops
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - name: 部品を入れる
+        run: npm ci --no-audit --no-fund
+      - name: OSM から取り込む
+        run: node tools/update-osm.mjs
+      - name: テスト
+        run: npm test
+      - name: 変わっていればコミット
+        run: |
+          git add data-work src/data
+          if git diff --cached --quiet; then echo "変更なし"; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "店舗データを更新（OpenStreetMap $(date -u +%Y-%m-%d)）"
+          git push

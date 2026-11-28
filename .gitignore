@@ -1,0 +1,12 @@
+node_modules/
+/www/
+# npm install で node_modules から写すもの（tools/app/copy-vendor.mjs）
+/src/vendor/
+# 外付けディスク（macOS）が作るゴミファイル
+._*
+.DS_Store
+# 動作確認の途中のファイル
+/docs/*.tmp.json
+# できた APK・AAB（大きいので git に入れない。SHA256SUMS だけ入れる）
+/release/*.apk
+/release/*.aab

@@ -1,0 +1,30 @@
+{
+  "name": "ramen-junreicho",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "postinstall": "node tools/app/copy-vendor.mjs",
+    "test": "node tools/test.mjs",
+    "build:shops": "node tools/build-shops.mjs",
+    "build:web": "node tools/app/build-web.mjs",
+    "check:release": "node tools/app/check-release.mjs",
+    "sync": "node tools/app/build-web.mjs && cap sync android",
+    "serve": "node tools/app/serve.mjs",
+    "check:web": "node tools/app/web-check.mjs"
+  },
+  "dependencies": {
+    "@capacitor-community/admob": "8.5.0",
+    "@capacitor/android": "8.6.3",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.6.3",
+    "@capacitor/filesystem": "8.1.6",
+    "@capacitor/geolocation": "8.2.6",
+    "@capacitor/share": "8.0.3",
+    "@capacitor/splash-screen": "8.0.2",
+    "maplibre-gl": "6.20.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.3",
+    "playwright-core": "1.60.0"
+  }
+}

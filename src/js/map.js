@@ -1,0 +1,113 @@
+// 地図（MapLibre GL JS。npm で入れたものを vendor/ に同梱し、CDN からは読まない）。
+// 背景は OpenFreeMap の liberty スタイル（キー不要）。OSM 公式のタイルサーバーは使わない。
+// 店はジャンル色の丸。ズームアウトしたら数字の丸（クラスタ）にまとめる。行った店には ✓ を重ねる。
+import * as maplibregl from '../vendor/maplibre/maplibre-gl.mjs';
+import { GENRES } from './genres.js';
+
+export const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
+const FONT = ['Noto Sans Regular']; // liberty スタイルの文字（クラスタの数字に使う）
+
+// ジャンル → 色 の式
+const colorExpr = ['match', ['get', 'g'], ...GENRES.flatMap(g => [g.key, g.color]), '#9E9E9E'];
+
+// ✓ の絵（文字のフォントに頼らないよう、キャンバスで描いて地図に登録する）
+function checkImage() {
+  const s = 40, c = document.createElement('canvas');
+  c.width = c.height = s;
+  const x = c.getContext('2d');
+  x.fillStyle = '#E8862A'; x.beginPath(); x.arc(s / 2, s / 2, s / 2 - 1, 0, Math.PI * 2); x.fill();
+  x.strokeStyle = '#fff'; x.lineWidth = 3; x.stroke();
+  x.strokeStyle = '#222'; x.lineWidth = 5; x.lineCap = 'round'; x.lineJoin = 'round';
+  x.beginPath(); x.moveTo(11, 21); x.lineTo(18, 28); x.lineTo(30, 13); x.stroke();
+  return x.getImageData(0, 0, s, s);
+}
+
+export function createMap(container, { center, zoom = 14, onShopClick, onError }) {
+  const map = new maplibregl.Map({
+    container, style: STYLE_URL, center: [center.lon, center.lat], zoom,
+    attributionControl: false, // 出典は画面の右下（index.html の .map-credit）にまとめて出す
+    pitchWithRotate: false, dragRotate: false, maxZoom: 18, minZoom: 4,
+  });
+  map.touchZoomRotate.disableRotation();
+  let pending = null, loaded = false, errorShown = false;
+
+  map.on('error', e => {
+    // タイルの読み込み失敗（通信なし）などは1回だけ知らせる
+    if (!errorShown && onError) { errorShown = true; onError(e && e.error); }
+  });
+
+  map.on('load', () => {
+    useJapaneseLabels(map);
+    map.addImage('visited-check', checkImage(), { pixelRatio: 2 });
+    map.addSource('shops', { type: 'geojson', data: pending || emptyFc(), cluster: true, clusterMaxZoom: 13, clusterRadius: 48 });
+    map.addSource('me', { type: 'geojson', data: emptyFc() });
+    map.addLayer({
+      id: 'clusters', type: 'circle', source: 'shops', filter: ['has', 'point_count'],
+      paint: {
+        'circle-color': '#1F3A5F', 'circle-opacity': 0.88, 'circle-stroke-color': '#fff', 'circle-stroke-width': 2,
+        'circle-radius': ['step', ['get', 'point_count'], 16, 20, 20, 100, 26, 500, 32],
+      },
+    });
+    map.addLayer({
+      id: 'cluster-count', type: 'symbol', source: 'shops', filter: ['has', 'point_count'],
+      layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-font': FONT, 'text-size': 14, 'text-allow-overlap': true },
+      paint: { 'text-color': '#fff' },
+    });
+    map.addLayer({
+      id: 'shop-points', type: 'circle', source: 'shops', filter: ['!', ['has', 'point_count']],
+      paint: {
+        'circle-color': colorExpr, 'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 6, 16, 11],
+        'circle-stroke-color': ['case', ['==', ['get', 'g'], 'unknown'], '#555', '#fff'], 'circle-stroke-width': 2,
+      },
+    });
+    map.addLayer({
+      id: 'shop-visited', type: 'symbol', source: 'shops', filter: ['all', ['!', ['has', 'point_count']], ['==', ['get', 'v'], 1]],
+      layout: { 'icon-image': 'visited-check', 'icon-size': ['interpolate', ['linear'], ['zoom'], 10, 0.6, 16, 0.9], 'icon-offset': [12, -12], 'icon-allow-overlap': true },
+    });
+    map.addLayer({
+      id: 'me', type: 'circle', source: 'me',
+      paint: { 'circle-color': '#2F80ED', 'circle-radius': 8, 'circle-stroke-color': '#fff', 'circle-stroke-width': 3 },
+    });
+    loaded = true;
+  });
+
+  map.on('click', 'clusters', async e => {
+    const f = e.features[0];
+    const z = await map.getSource('shops').getClusterExpansionZoom(f.properties.cluster_id);
+    map.easeTo({ center: f.geometry.coordinates, zoom: z });
+  });
+  const pick = e => { const f = e.features && e.features[0]; if (f && onShopClick) onShopClick(f.properties.id); };
+  map.on('click', 'shop-points', pick);
+  map.on('click', 'shop-visited', pick);
+  for (const layer of ['clusters', 'shop-points', 'shop-visited']) {
+    map.on('mouseenter', layer, () => { map.getCanvas().style.cursor = 'pointer'; });
+    map.on('mouseleave', layer, () => { map.getCanvas().style.cursor = ''; });
+  }
+
+  return {
+    map,
+    // shops：[{ id, lat, lon, genre, visits }]
+    setShops(shops) {
+      const fc = { type: 'FeatureCollection', features: shops.map(s => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lon, s.lat] }, properties: { id: s.id, g: s.genre, v: s.visits > 0 ? 1 : 0 } })) };
+      if (loaded) map.getSource('shops').setData(fc); else pending = fc;
+    },
+    setMe(pos) {
+      const fc = pos ? { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [pos.lon, pos.lat] }, properties: {} }] } : emptyFc();
+      if (loaded) map.getSource('me').setData(fc); else map.once('load', () => map.getSource('me').setData(fc));
+    },
+    flyTo(pos, z) { map.flyTo({ center: [pos.lon, pos.lat], zoom: z ?? Math.max(map.getZoom(), 14), essential: true }); },
+    center() { const c = map.getCenter(); return { lat: c.lat, lon: c.lng }; },
+    resize() { map.resize(); },
+  };
+}
+// 地名の文字を日本語（name:ja → name）にする。道路番号などの name を使わない文字はそのまま
+function useJapaneseLabels(map) {
+  for (const layer of map.getStyle().layers) {
+    if (layer.type !== 'symbol') continue;
+    const tf = map.getLayoutProperty(layer.id, 'text-field');
+    if (tf && JSON.stringify(tf).includes('name')) {
+      map.setLayoutProperty(layer.id, 'text-field', ['coalesce', ['get', 'name:ja'], ['get', 'name']]);
+    }
+  }
+}
+const emptyFc = () => ({ type: 'FeatureCollection', features: [] });

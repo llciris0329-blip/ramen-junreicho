@@ -1,0 +1,203 @@
+// エミュレーターでデバッグ APK を操作して、画面を撮り、動きを確かめる。
+// 使い方：エミュレーターを起動して APK を入れてから node tools/app/emulator-check.mjs <出力フォルダ>
+// ・同意（UMP。デバッグ版だけ「EEA にいる」として出させる）→ 現在地の説明 → 地図 → リスト（テストバナー）
+//   → 記録を3回保存（3回目のあとにテストの全画面広告）→ 記録の一覧
+// ・タップは adb、WebView の中は Chrome の開発者ツールの仕組み（CDP）で読む・押す
+// 結果：<出力フォルダ>/emulator-NN-*.png と emulator-summary.txt
+import { execFileSync } from 'child_process';
+import fs from 'fs';
+import path from 'path';
+
+const OUT = process.argv[2] || 'docs/screens';
+const PKG = 'io.github.fullmoonsatoshisudo.ramenjunreicho';
+const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 64 << 20, timeout: 60000 });
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const lines = [];
+let failed = 0, shotNo = 0;
+const note = s => { console.log(s); lines.push(s); };
+const check = (name, ok, extra = '') => { note(`${ok ? 'OK' : 'NG'}  ${name}${extra ? `（${extra}）` : ''}`); if (!ok) failed++; };
+fs.mkdirSync(OUT, { recursive: true });
+const shot = name => {
+  const f = path.join(OUT, `emulator-${String(++shotNo).padStart(2, '0')}-${name}.png`);
+  try { fs.writeFileSync(f, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64 << 20, timeout: 60000 })); note(`画面：${path.basename(f)}`); }
+  catch { note(`画面を撮れませんでした：${path.basename(f)}`); }
+};
+const topActivity = () => { try { return (adb('shell', 'dumpsys', 'activity', 'activities').match(/(?:topResumedActivity|mResumedActivity)[^\n]*/) || [''])[0]; } catch { return ''; } };
+// 画面の部品（uiautomator）から、文字や説明が合うものの中心を探す
+function findNode(re) {
+  try {
+    adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml');
+    const xml = adb('shell', 'cat', '/sdcard/ui.xml');
+    for (const m of xml.matchAll(/<node [^>]*>/g)) {
+      const n = m[0];
+      const text = (n.match(/ text="([^"]*)"/) || [])[1] || '';
+      const desc = (n.match(/ content-desc="([^"]*)"/) || [])[1] || '';
+      if (!re.test(text) && !re.test(desc)) continue;
+      const b = n.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+      if (b) return { x: (+b[1] + +b[3]) >> 1, y: (+b[2] + +b[4]) >> 1, text: text || desc };
+    }
+  } catch { /* 読めない */ }
+  return null;
+}
+
+// ---------- WebView（CDP） ----------
+let ws, msgId = 0;
+const pending = new Map(), jsErrors = [];
+async function connect() {
+  try { ws?.close(); } catch { /* 閉じている */ }
+  for (let i = 0; i < 60; i++) {
+    try {
+      const pid = adb('shell', 'pidof', PKG).trim().split(/\s+/)[0];
+      const sock = (adb('shell', 'cat', '/proc/net/unix').match(new RegExp(`@(webview_devtools_remote_${pid})`)) || [])[1] || `webview_devtools_remote_${pid}`;
+      adb('forward', 'tcp:9333', `localabstract:${sock}`);
+      const list = await (await fetch('http://127.0.0.1:9333/json', { signal: AbortSignal.timeout(5000) })).json();
+      const page = list.find(p => p.type === 'page' && /localhost/.test(p.url));
+      if (page) {
+        ws = new WebSocket(page.webSocketDebuggerUrl);
+        await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; setTimeout(() => rej(new Error('WebSocket が開きません')), 10000); });
+        ws.onclose = () => { for (const [, f] of pending) f({ closed: true }); pending.clear(); };
+        ws.onmessage = ev => {
+          const m = JSON.parse(ev.data);
+          if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+          if (m.method === 'Runtime.exceptionThrown') jsErrors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
+          if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') jsErrors.push(m.params.args.map(a => a.value ?? a.description ?? '').join(' '));
+        };
+        await cdp('Runtime.enable');
+        return page.url;
+      }
+    } catch { /* まだ用意できていない */ }
+    await sleep(1000);
+  }
+  throw new Error('WebView に接続できませんでした');
+}
+const cdp = (method, params = {}) => new Promise((res, rej) => {
+  if (!ws || ws.readyState !== 1) return rej(new Error('WebView との接続が切れました'));
+  const id = ++msgId;
+  const timer = setTimeout(() => { pending.delete(id); rej(new Error(`応答がありません：${method}`)); }, 20000);
+  pending.set(id, m => { clearTimeout(timer); m.closed ? rej(new Error('WebView との接続が切れました')) : res(m); });
+  ws.send(JSON.stringify({ id, method, params }));
+});
+async function js(expr) {
+  const r = await cdp('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
+  if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description || 'JS の評価に失敗');
+  return r.result?.result?.value;
+}
+async function waitFor(expr, ms = 30000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) { try { if (await js(expr)) return true; } catch { /* 描画の途中 */ } await sleep(500); }
+  return false;
+}
+const click = sel => js(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; e.click(); return true; })()`);
+
+// ---------- 操作 ----------
+try {
+  note(`端末：Android ${adb('shell', 'getprop', 'ro.build.version.release').trim()}（API ${adb('shell', 'getprop', 'ro.build.version.sdk').trim()}）`);
+  adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1'); // 「応答していません」のダイアログで画面がふさがれないように
+  try { adb('shell', 'cmd', 'location', 'set-location-enabled', 'true'); } catch { /* 古い版 */ }
+  adb('shell', 'pm', 'clear', PKG);
+  adb('shell', 'pm', 'grant', PKG, 'android.permission.ACCESS_FINE_LOCATION');
+  adb('shell', 'pm', 'grant', PKG, 'android.permission.ACCESS_COARSE_LOCATION');
+  try { adb('emu', 'geo', 'fix', '139.7005', '35.6595'); } catch { /* 位置を入れられない */ }
+  adb('logcat', '-c');
+  adb('shell', 'am', 'start', '-n', `${PKG}/.MainActivity`);
+  await connect();
+  // 環境変数 EMU_CONSENT_EEA=1 のとき：同意の画面を「EEA にいる」として出させる（デバッグ版だけ有効）。
+  // Google のテスト用アプリIDには同意のメッセージが登録されていないため、フォームは出せずに広告が止まる（2026-11-29 に確認）。
+  // 本番のアプリIDで AdMob の「プライバシーとメッセージ」を作ってから確かめる
+  if (process.env.EMU_CONSENT_EEA === '1') {
+    await waitFor('!!window.__rj');
+    await js("localStorage.setItem('rj.debug.consentEEA', '1'); location.reload(); true");
+    await sleep(3000);
+    await connect();
+  }
+
+  // 1. 同意（UMP）
+  let consent = null;
+  for (let i = 0; i < 20 && !consent; i++) { consent = findNode(/^(Consent|同意する|Accept all|すべて同意)$/i); if (!consent) await sleep(1500); }
+  if (consent) {
+    shot('consent');
+    adb('shell', 'input', 'tap', String(consent.x), String(consent.y));
+    check('広告の同意（UMP）の画面が出て、同意できた', true, consent.text);
+    await sleep(3000);
+  } else {
+    shot('no-consent');
+    note('同意の画面は出ませんでした（この地域・端末では不要と判定された）');
+  }
+  check('広告の準備ができた（テスト用ID）', await waitFor('window.__rj.adDebug() && window.__rj.adDebug().ready', 30000), JSON.stringify(await js('window.__rj.adDebug()')));
+  check('広告のIDはテスト用（デバッグ版）', (await js('window.__rj.adDebug().mode')) === 'test');
+
+  // 2. 現在地の説明 → 地図
+  check('現在地の説明カードが出る', await waitFor("document.body.innerText.includes('現在地を使いますか')", 20000));
+  shot('location-card');
+  try { adb('emu', 'geo', 'fix', '139.7005', '35.6595'); } catch { /* 位置を入れられない */ }
+  await js("[...document.querySelectorAll('.dialog button')].find(b => b.textContent.includes('現在地を使う')).click(); true");
+  const located = await waitFor('!!window.__rj.state.me', 40000);
+  check('現在地が取れた', located);
+  await waitFor("window.__rj.mapView() && window.__rj.mapView().map.loaded()", 30000);
+  await sleep(5000);
+  const pins = await js("window.__rj.mapView().map.queryRenderedFeatures({ layers: ['shop-points', 'clusters'] }).length");
+  check('地図に店のピンが出る', pins > 0, `${pins} 個`);
+  check('地図の画面ではバナーを出さない', !(await js('window.__rj.adDebug().bannerShown')));
+  shot('map');
+
+  // 3. リスト（上部にテストバナー）
+  await click('.tabs [data-tab="list"]');
+  const banner = await waitFor('window.__rj.adDebug().bannerShown && window.__rj.adDebug().bannerHeight > 0', 90000); // エミュレーターは遅いので長めに待つ
+  await sleep(3000);
+  check('リストの上部にテストバナーが出る', banner, JSON.stringify(await js('window.__rj.adDebug()')));
+  const space = await js("getComputedStyle(document.documentElement).getPropertyValue('--ad-top')");
+  check('バナーの高さぶん画面の中身が下がる', parseFloat(space) > 0, `--ad-top ${space}`);
+  shot('list-banner');
+
+  // 4. 記録を3回保存 → 3回目のあとに全画面広告（テスト）
+  for (let i = 1; i <= 3; i++) {
+    await click('.tabs [data-tab="list"]');
+    await waitFor("document.querySelector('#shop-list .shop-row')");
+    await click(`#shop-list li:nth-child(${i}) .shop-row`);
+    await waitFor(".page[data-page='shop'] [data-act='record'] ? true : false");
+    await click(".page[data-page='shop'] [data-act='record']");
+    await waitFor("document.querySelector('.page[data-page=\"record-edit\"]')");
+    check(`記録の入力ではバナーを出さない（${i}回目）`, await waitFor('!window.__rj.adDebug().bannerShown', 5000));
+    await click('[data-star="4"]');
+    await js("document.querySelector('#rec-menu').value = 'らーめん'; document.querySelector('#rec-menu').dispatchEvent(new Event('input', { bubbles: true })); true");
+    if (i === 1) shot('record-edit');
+    await click('.page[data-page="record-edit"] [data-save]');
+    await sleep(2500);
+  }
+  let interstitial = false;
+  for (let i = 0; i < 20 && !interstitial; i++) { interstitial = /AdActivity/.test(topActivity()); if (!interstitial) await sleep(1000); }
+  check('3回目の保存のあとにテストの全画面広告が出る', interstitial, topActivity().trim());
+  await sleep(4000);
+  shot('interstitial');
+  // 閉じる（閉じるボタンが出るまで待って押す。見つからなければ戻るボタン）
+  for (let i = 0; i < 10 && /AdActivity/.test(topActivity()); i++) {
+    const close = findNode(/close|閉じる/i);
+    if (close) adb('shell', 'input', 'tap', String(close.x), String(close.y)); else adb('shell', 'input', 'keyevent', '4');
+    await sleep(2000);
+  }
+  check('全画面広告を閉じるとアプリに戻る', !/AdActivity/.test(topActivity()));
+  await sleep(2000);
+  check('記録が3件ある', (await js('window.__rj.state.records.length')) === 3);
+  check('記録の一覧の上部にバナーが出る', await waitFor('window.__rj.adDebug().bannerShown', 15000));
+  shot('records');
+  await click('.tabs [data-tab="zukan"]');
+  await sleep(2500);
+  shot('zukan');
+
+  // 5. エラー
+  const log = adb('logcat', '-d', '-v', 'brief');
+  // このアプリのプロセスのクラッシュだけを数える（uiautomator など別のプロセスは除く）
+  const pid = adb('shell', 'pidof', PKG).trim();
+  const crash = log.split('\n').filter(l => /AndroidRuntime/.test(l) && l.includes(`Process: ${PKG}`));
+  check('クラッシュが無い', crash.length === 0, crash.slice(0, 3).join(' / '));
+  // Capacitor 本体の既知のエラー（読み込み直後に余白の値を入れようとして失敗する。画面に影響なし。前作と同じ扱い）は除く
+  const errs = jsErrors.filter(e => !/Error injecting safe area CSS/.test(e));
+  check('JS のエラーが無い', errs.length === 0, errs.slice(0, 5).join(' / '));
+  if (!pid) note('（アプリのプロセスが見つかりません）');
+} catch (e) {
+  check('操作を最後まで進められた', false, e.message);
+}
+fs.writeFileSync(path.join(OUT, 'emulator-summary.txt'), lines.join('\n') + `\n\n${failed ? `${failed} 件 NG` : 'すべて OK'}\n`);
+try { ws?.close(); } catch { /* 閉じている */ }
+console.log(failed ? `\n${failed} 件 NG` : '\nすべて OK');
+process.exit(failed ? 1 : 0);

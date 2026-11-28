@@ -1,0 +1,53 @@
+# Android アプリ（Capacitor のネイティブ版）を作る。手動で実行する（Actions →「Androidアプリを作る」→ Run workflow）。
+# できるもの（このワークフローの Artifacts に置く）：
+#   ① ramen-junreicho-<版>-debug.apk ……………… デバッグ署名の APK（実機確認用。広告は Google のテストID）
+#   ② ramen-junreicho-<版>-release-unsigned.aab … 署名なしの AAB（CEO が手元で本番の鍵で署名してから Play に上げる。広告は本番ID）
+# 本番の署名鍵はリポジトリ・GitHub に置かない。版の番号は android/app/build.gradle の versionCode・versionName。
+# src/ads-config.js の PRODUCTION_ADS に TODO（仮の値）が残っていると、bundleRelease が止まる（checkProductionAds）。
+name: Androidアプリを作る
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - name: 部品を入れる
+        run: npm ci --no-audit --no-fund
+      - name: テスト
+        run: npm test
+      - name: 本番の広告IDの確認
+        run: node tools/app/check-release.mjs
+      - name: 画面のファイルをアプリに入れる（src/ → www/ → android/）
+        run: npm run build:web && npx cap sync android
+      - name: 版の番号
+        id: ver
+        run: |
+          code=$(grep -oP 'versionCode\s+\K\d+' android/app/build.gradle)
+          name=$(grep -oP 'versionName\s+"\K[^"]+' android/app/build.gradle)
+          echo "ver=$name-$code" >> "$GITHUB_OUTPUT"
+      - name: ビルド（デバッグ APK・署名なしのリリース AAB）
+        working-directory: android
+        run: ./gradlew assembleDebug bundleRelease --no-daemon --stacktrace
+      - name: できたファイルをまとめて、広告のIDを確かめる
+        run: |
+          v=${{ steps.ver.outputs.ver }}
+          mkdir -p out
+          cp android/app/build/outputs/apk/debug/app-debug.apk "out/ramen-junreicho-$v-debug.apk"
+          cp android/app/build/outputs/bundle/release/app-release.aab "out/ramen-junreicho-$v-release-unsigned.aab"
+          (cd out && sha256sum * > "ramen-junreicho-$v-SHA256SUMS.txt" && cat "ramen-junreicho-$v-SHA256SUMS.txt")
+          dbg=$(unzip -p "out/ramen-junreicho-$v-debug.apk" assets/public/ads-build.json | tr -d ' \n')
+          rel=$(unzip -p "out/ramen-junreicho-$v-release-unsigned.aab" base/assets/public/ads-build.json | tr -d ' \n')
+          echo "debug: $dbg / release: $rel"
+          [ "$dbg" = '{"mode":"test"}' ] && [ "$rel" = '{"mode":"production"}' ] || { echo "::error::ads-build.json がビルドの種類と合っていません"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ramen-junreicho-${{ steps.ver.outputs.ver }}
+          path: out/*
+          if-no-files-found: error

@@ -1,0 +1,165 @@
+// Android アプリ（Capacitor）の中でだけ使う部品。Web 版では読み込まない（app.js がアプリの中のときだけ import する）。
+// ・広告（AdMob：@capacitor-community/admob）：同意（UMP）・上部バナー・全画面広告・プライバシー設定
+// ・現在地（@capacitor/geolocation）
+// ・書き出したファイルの共有（@capacitor/filesystem・@capacitor/share）
+// ・Android の戻るボタン
+// プラグインは window.Capacitor（アプリが入れる capacitor.js）から使う。
+import { adsFor, isTestAds } from '../ads-config.js';
+
+const Cap = window.Capacitor;
+const reg = name => Cap.registerPlugin(name);
+const App = reg('App');
+const AdMob = reg('AdMob');
+const Geolocation = reg('Geolocation');
+const Filesystem = reg('Filesystem');
+const Share = reg('Share');
+
+// ---------- 戻るボタン ----------
+export function onBackButton(handler) { App.addListener('backButton', handler); }
+export function exitApp() { App.exitApp(); }
+
+// ---------- 現在地 ----------
+// 断られたとき・取れないときは null（呼び出し側が東京駅を中心にする）
+export async function getPosition() {
+  try {
+    let perm = await Geolocation.checkPermissions();
+    if (perm.location !== 'granted' && perm.coarseLocation !== 'granted') perm = await Geolocation.requestPermissions({ permissions: ['location', 'coarseLocation'] });
+    if (perm.location !== 'granted' && perm.coarseLocation !== 'granted') return null;
+    let p;
+    try {
+      p = await Geolocation.getCurrentPosition({ enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
+    } catch {
+      // 基地局・Wi-Fi で位置が取れない端末（GPS だけの端末・エミュレーター）では、GPS でもう一度だけ試す
+      p = await Geolocation.getCurrentPosition({ enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+    }
+    return { lat: p.coords.latitude, lon: p.coords.longitude };
+  } catch (e) {
+    console.warn('現在地を取れませんでした：', e && e.message);
+    return null;
+  }
+}
+
+// ---------- ファイルの共有（書き出し） ----------
+// アプリのキャッシュにファイルを作り、Android の共有画面（ドライブに保存・メールで送る など）を出す
+export async function shareTextFile(fileName, text) {
+  const { uri } = await Filesystem.writeFile({ path: fileName, data: text, directory: 'CACHE', encoding: 'utf8' });
+  try {
+    await Share.share({ title: fileName, dialogTitle: '書き出したファイルを保存・送信', files: [uri] });
+  } catch (e) {
+    // 共有画面を閉じただけのときは何もしない
+    if (!/cancel/i.test(String(e && e.message))) throw e;
+  }
+}
+
+// ---------- 広告 ----------
+// 使うID：ビルドの種類ごとにアプリに入る ads-build.json（デバッグ版 test／リリース版 production）で選ぶ。読めなければテスト用
+let ADS = adsFor('test'), IS_TEST_ADS = true, adsMode = 'test';
+async function loadAdsMode() {
+  try {
+    const r = await fetch('ads-build.json', { cache: 'no-store' });
+    if (r.ok) { const j = await r.json(); adsMode = j && j.mode === 'production' ? 'production' : 'test'; }
+  } catch { /* 無ければテスト用 */ }
+  ADS = adsFor(adsMode); IS_TEST_ADS = isTestAds(ADS);
+  console.info(`広告：${adsMode === 'production' ? '本番' : 'テスト用'}のID（${ADS.appId.split('~')[0]}）`);
+}
+export const adsInfo = () => ({ mode: adsMode, banner: ADS.banner, interstitial: ADS.interstitial });
+
+// 動作確認用（デバッグ版＝テスト用IDのときだけ）：同意の画面を「EEA にいる」として出させる。
+// エミュレーターの確認スクリプトが localStorage に入れる。リリース版（本番ID）では使わない
+function consentDebugOptions() {
+  if (adsMode !== 'test') return {};
+  try {
+    if (localStorage.getItem('rj.debug.consentEEA') === '1') return { debugGeography: 1, testDeviceIdentifiers: JSON.parse(localStorage.getItem('rj.debug.testDevices') || '[]') };
+  } catch { /* 読めない */ }
+  return {};
+}
+
+const GAP = 8; // バナーの下と画面の中身のすき間
+const ads = { init: null, ready: false, want: false, shown: false, created: false, height: 0, privacyRequired: false, counts: { banner: 0, interstitial: 0 } };
+// バナーの高さぶん、画面の上をあける（style.css の --ad-top）
+function applySpace() {
+  const h = ads.shown && ads.height ? ads.height + GAP : 0;
+  document.documentElement.style.setProperty('--ad-top', `${h}px`);
+}
+// バナーの位置：上の帯（--header-h）のすぐ下。ステータスバーの高さはプラグインが足す
+const headerHeight = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h')) || 56;
+
+let bannerQueue = Promise.resolve();
+function syncBanner() {
+  bannerQueue = bannerQueue.then(async () => {
+    if (!ads.ready) return;
+    if (ads.want && !ads.shown) {
+      if (ads.created) await AdMob.resumeBanner();
+      else {
+        await AdMob.showBanner({ adId: ADS.banner, adSize: 'ADAPTIVE_BANNER', position: 'TOP_CENTER', margin: headerHeight(), isTesting: IS_TEST_ADS });
+        ads.created = true; ads.counts.banner++;
+      }
+      ads.shown = true;
+    } else if (!ads.want && ads.shown) {
+      await AdMob.hideBanner();
+      ads.shown = false;
+    }
+    applySpace();
+  }).catch(e => console.warn('バナー広告：', e && e.message));
+  return bannerQueue;
+}
+// バナーを出したい（true）・隠したい（false）。広告の準備ができていなければ、できたときに合わせる
+export function setBannerWanted(want) { ads.want = !!want; return syncBanner(); }
+
+// 起動時に1回：同意（UMP）→ 広告の初期化。13歳以上向けのアプリとして扱う（子ども向けの扱いはしない）
+export function initAds() {
+  if (ads.init) return ads.init;
+  ads.init = (async () => {
+    await loadAdsMode();
+    let canRequest = true;
+    try {
+      let info = await AdMob.requestConsentInfo(consentDebugOptions());
+      canRequest = info.canRequestAds !== false;
+      if (info.isConsentFormAvailable && info.status === 'REQUIRED') {
+        // 同意フォームを出せなかったとき（通信なし等）は、確認した時点の canRequestAds に従う（同意が無いまま広告を読み込まない）
+        try { info = await AdMob.showConsentForm(); } catch (e) { console.warn('広告の同意フォームを出せませんでした：', e && e.message); }
+        canRequest = info.canRequestAds !== false;
+      }
+      // 地域によっては、同意をあとから変えられる入口（プライバシー設定）をアプリに置く必要がある（設定の画面に出す）
+      ads.privacyRequired = info.privacyOptionsRequirementStatus === 'REQUIRED';
+    } catch (e) { console.warn('広告の同意情報を取得できませんでした：', e && e.message); }
+    if (!canRequest) return false;
+    await AdMob.initialize({ initializeForTesting: false, tagForChildDirectedTreatment: false, tagForUnderAgeOfConsent: false });
+    AdMob.addListener('bannerAdSizeChanged', s => {
+      const h = Math.max(0, Number(s && s.height) || 0);
+      if (h > 0) ads.height = h; // 隠したときに届く「高さ0」は無視する（画面がずれないように）
+      applySpace();
+    });
+    AdMob.addListener('bannerAdFailedToLoad', () => { ads.height = 0; applySpace(); });
+    ads.ready = true;
+    syncBanner();
+    return true;
+  })().catch(e => { console.warn('広告を準備できませんでした：', e && e.message); return false; });
+  return ads.init;
+}
+// 確認用（エミュレーターでの確認で使う）
+export const adDebug = () => ({ mode: adsMode, ready: ads.ready, bannerShown: ads.shown, bannerHeight: ads.height, ...ads.counts });
+
+export const privacyOptionsRequired = () => ads.privacyRequired;
+export async function showPrivacyOptions() {
+  try { await AdMob.showPrivacyOptionsForm(); } catch (e) { console.warn('広告のプライバシー設定を開けませんでした：', e && e.message); }
+}
+
+// 時間切れで先に諦めたあとに、元の呼び出しが失敗しても「処理されないエラー」にならないよう、元の方にも catch を付ける
+const withTimeout = (p, ms) => { p.catch(() => {}); return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]); };
+// 全画面広告を出す。戻り値：true（出した）／false（通信なし・在庫なしなどで出せなかった）
+// 出している間はバナーを隠し、閉じたら元に戻す
+export async function showInterstitial() {
+  if (!(await withTimeout(initAds(), 8000).catch(() => false))) return false;
+  try { await withTimeout(AdMob.prepareInterstitial({ adId: ADS.interstitial, isTesting: IS_TEST_ADS }), 12000); }
+  catch (e) { console.warn('全画面広告を読み込めませんでした：', e && e.message); return false; }
+  return new Promise(resolve => {
+    let finished = false;
+    const handles = [];
+    const finish = v => { if (finished) return; finished = true; handles.forEach(h => h.then(x => x.remove()).catch(() => {})); resolve(v); };
+    handles.push(AdMob.addListener('interstitialAdDismissed', () => finish(true)));
+    handles.push(AdMob.addListener('interstitialAdFailedToShow', () => finish(false)));
+    Promise.all(handles).then(() => AdMob.showInterstitial()).then(() => { ads.counts.interstitial++; })
+      .catch(e => { console.warn('全画面広告を出せませんでした：', e && e.message); finish(false); });
+  });
+}

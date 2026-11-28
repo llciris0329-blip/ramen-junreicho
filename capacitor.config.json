@@ -1,0 +1,26 @@
+{
+  "appId": "io.github.fullmoonsatoshisudo.ramenjunreicho",
+  "appName": "らーめん巡礼帖",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#FFFBF5",
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 800,
+      "launchAutoHide": true,
+      "backgroundColor": "#FFFBF5",
+      "showSpinner": false
+    },
+    "SystemBars": {
+      "style": "DARK",
+      "insetsHandling": "css",
+      "initialViewportFitValueHint": "cover"
+    },
+    "CapacitorHttp": {
+      "enabled": false
+    }
+  },
+  "loggingBehavior": "none"
+}

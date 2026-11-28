@@ -1,0 +1,40 @@
+{
+  "_説明": "店にジャンルの目安を付ける表。上から順に調べ、最初に当たったものを使う。確実なものだけを入れ、迷う店（いろいろな味を出すチェーンなど）は入れない。当たらなければ unknown（未判定）。「〇〇家」という店名だけでは家系にしない（chains の一覧にあるものだけ）。",
+  "cuisine": {
+    "_説明": "OSM の cuisine タグ（; 区切り）にこの値があれば、そのジャンルにする",
+    "jiro": "jiro",
+    "iekei": "iekei",
+    "iekei_ramen": "iekei",
+    "tsukemen": "tsukemen",
+    "tonkotsu": "tonkotsu",
+    "miso": "miso",
+    "miso_ramen": "miso",
+    "shio": "shio",
+    "shoyu": "shoyu",
+    "niboshi": "niboshi",
+    "tantanmen": "tantan"
+  },
+  "chains": [
+    { "genre": "iekei", "names": ["町田商店", "壱角家", "武蔵家", "魂心家", "せい家", "王道家", "吉村家", "杉田家", "本牧家", "六角家", "壱八家", "横濱家", "末廣家", "環2家", "介一家", "輝道家"] },
+    { "genre": "jiro", "names": ["ラーメン二郎", "ラーメン豚山", "豚山", "野郎ラーメン", "立川マシマシ", "千里眼", "用心棒"] },
+    { "genre": "toripaitan", "names": ["天下一品"] },
+    { "genre": "tonkotsu", "names": ["一蘭", "一風堂", "IPPUDO", "ずんどう屋", "味千拉麺", "暖暮", "博多風龍", "桂花ラーメン"] },
+    { "genre": "miso", "names": ["田所商店", "日月堂"] },
+    { "genre": "shio", "names": ["塩元帥"] },
+    { "genre": "tsukemen", "names": ["三田製麺所", "舎鈴"] },
+    { "genre": "tantan", "names": ["蒙古タンメン中本", "ニュータンタンメン"] },
+    { "genre": "shoyu", "names": ["新福菜館", "喜多方ラーメン"] }
+  ],
+  "keywords": [
+    { "genre": "iekei", "words": ["家系"] },
+    { "genre": "jiro", "words": ["二郎系", "二郎インスパイア"] },
+    { "genre": "tsukemen", "words": ["つけ麺", "つけめん", "ツケメン"] },
+    { "genre": "tantan", "words": ["担々", "坦々", "担担", "坦坦", "タンタン"] },
+    { "genre": "toripaitan", "words": ["鶏白湯"] },
+    { "genre": "niboshi", "words": ["煮干", "にぼし", "ニボシ"] },
+    { "genre": "miso", "words": ["味噌", "みそ", "ミソ"] },
+    { "genre": "shio", "words": ["塩らーめん", "塩ラーメン", "塩らあめん", "塩拉麺", "塩そば", "塩中華", "塩生姜"] },
+    { "genre": "tonkotsu", "words": ["豚骨", "とんこつ", "トンコツ", "博多ラーメン", "長浜ラーメン", "久留米ラーメン"] },
+    { "genre": "shoyu", "words": ["醤油", "しょうゆ", "醬油"] }
+  ]
+}
