@@ -21,21 +21,23 @@ await new Promise(r => setTimeout(r, 800));
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 
 // ---------- 見本の記録 ----------
-// 新宿の近くから、ジャンルごとにいちばん近い店を選ぶ（図鑑がいくつか埋まるように）。地方の店も少し混ぜる（都道府県の制覇）
-const { shops } = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/data/shops.json'), 'utf8'));
-const dist = (a, s) => Math.hypot(a.lat - s.la, (a.lon - s.lo) * Math.cos(a.lat * Math.PI / 180));
-const nearest = (pos, genre) => shops.filter(s => s.g === genre && s.n).sort((a, b) => dist(pos, a) - dist(pos, b))[0];
+// 記録はすべて「自分で追加した店」（架空の店名）に付ける。実在の店に架空の評価が付いて見えないように（2026-11-29 CEO の指示）。
+// 店名は OSM のデータとWeb検索で同じ名前の店が見つからないことを確かめた。地図・リストに写る OSM の店はそのまま
+// 地方の店も少し混ぜる（都道府県の制覇）
+const near = (dLat, dLon) => ({ lat: SHINJUKU.lat + dLat, lon: SHINJUKU.lon + dLon });
 const SAMPLES = [
-  { genre: 'iekei', pos: SHINJUKU, menu: '特製らーめん 中盛り', memo: '海苔3枚にほうれん草。ライスと一緒に', stars: 5, firmness: 'high', richness: 'high', oil: 'mid', daysAgo: 1 },
-  { genre: 'miso', pos: SHINJUKU, menu: '濃厚味噌らーめん', memo: '生姜を少し溶かすと味が変わって楽しい', stars: 4, firmness: 'mid', richness: 'high', oil: 'mid', daysAgo: 4 },
-  { genre: 'tonkotsu', pos: SHINJUKU, menu: 'とんこつ 替え玉つき', memo: '細麺かため。紅しょうがとごまを追加', stars: 4, firmness: 'high', richness: 'mid', oil: 'low', daysAgo: 8 },
-  { genre: 'tsukemen', pos: SHINJUKU, menu: '魚介つけ麺 並', memo: '最後はスープ割りで', stars: 4, firmness: 'high', richness: 'high', oil: '', daysAgo: 13 },
-  { genre: 'jiro', pos: SHINJUKU, menu: '小ラーメン 野菜マシ', memo: '量が多いのでお腹をすかせて行く', stars: 3, firmness: 'high', richness: 'high', oil: 'high', daysAgo: 19 },
-  { genre: 'shio', pos: SHINJUKU, menu: '鶏塩そば', memo: 'すっきりした澄んだスープ', stars: 5, firmness: 'mid', richness: 'low', oil: 'low', daysAgo: 26 },
-  { genre: 'miso', pos: { lat: 43.0618, lon: 141.3545 }, menu: '札幌みそラーメン', memo: '旅行先で。寒い日にぴったり', stars: 5, firmness: 'mid', richness: 'high', oil: 'high', daysAgo: 40 },
-  { genre: 'tonkotsu', pos: { lat: 33.5902, lon: 130.4207 }, menu: 'ラーメン バリカタ', memo: '出張の帰りに', stars: 4, firmness: 'high', richness: 'mid', oil: 'mid', daysAgo: 55 },
-  { genre: 'shoyu', pos: { lat: 34.7025, lon: 135.4959 }, menu: '中華そば', memo: '昔ながらの醤油味', stars: 4, firmness: 'mid', richness: 'mid', oil: 'low', daysAgo: 70 },
+  { name: 'らーめん 月見坂家', pref: 13, genre: 'iekei', pos: near(0.0042, 0.0031), menu: '特製らーめん 中盛り', memo: '海苔3枚にほうれん草。ライスと一緒に', stars: 5, firmness: 'high', richness: 'high', oil: 'mid', daysAgo: 1 },
+  { name: '味噌らーめん ゆきあかり亭', pref: 13, genre: 'miso', pos: near(-0.0021, 0.0064), menu: '濃厚味噌らーめん', memo: '生姜を少し溶かすと味が変わって楽しい', stars: 4, firmness: 'mid', richness: 'high', oil: 'mid', daysAgo: 4 },
+  { name: 'とんこつ 波千鳥', pref: 13, genre: 'tonkotsu', pos: near(0.0063, -0.0018), menu: 'とんこつ 替え玉つき', memo: '細麺かため。紅しょうがとごまを追加', stars: 4, firmness: 'high', richness: 'mid', oil: 'low', daysAgo: 8 },
+  { name: 'つけ麺 やまびこ亭', pref: 13, genre: 'tsukemen', pos: near(-0.0048, -0.0035), menu: '魚介つけ麺 並', memo: '最後はスープ割りで', stars: 4, firmness: 'high', richness: 'high', oil: '', daysAgo: 13 },
+  { name: 'ラーメン ぶたまる山', pref: 13, genre: 'jiro', pos: near(0.0081, 0.0052), menu: '小ラーメン 野菜マシ', memo: '量が多いのでお腹をすかせて行く', stars: 3, firmness: 'high', richness: 'high', oil: 'high', daysAgo: 19 },
+  { name: '塩そば 風見鶏堂', pref: 13, genre: 'shio', pos: near(-0.0012, 0.0098), menu: '鶏塩そば', memo: 'すっきりした澄んだスープ', stars: 5, firmness: 'mid', richness: 'low', oil: 'low', daysAgo: 26 },
+  { name: 'みそ処 しらかば坂', pref: 1, genre: 'miso', pos: { lat: 43.0618, lon: 141.3545 }, menu: '札幌みそラーメン', memo: '旅行先で。寒い日にぴったり', stars: 5, firmness: 'mid', richness: 'high', oil: 'high', daysAgo: 40 },
+  { name: '博多らーめん 星凪', pref: 40, genre: 'tonkotsu', pos: { lat: 33.5902, lon: 130.4207 }, menu: 'ラーメン バリカタ', memo: '出張の帰りに', stars: 4, firmness: 'high', richness: 'mid', oil: 'mid', daysAgo: 55 },
+  { name: '中華そば 一番星堂', pref: 27, genre: 'shoyu', pos: { lat: 34.7025, lon: 135.4959 }, menu: '中華そば', memo: '昔ながらの醤油味', stars: 4, firmness: 'mid', richness: 'mid', oil: 'low', daysAgo: 70 },
 ];
+// ④の記録の入力で使う店（記録は保存しない）
+const EDIT_SHOP = { id: 'my-sample-edit', name: '鶏白湯そば こはく灯', lat: SHINJUKU.lat - 0.0057, lon: SHINJUKU.lon + 0.0022, genre: 'toripaitan', pref: 13, createdAt: Date.now() };
 const dateAgo = n => { const d = new Date(Date.now() - n * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 // ブラウザの中でラーメンの絵（図形）を描いて JPEG の data URL にする
@@ -60,9 +62,10 @@ const DRAW_RAMEN = `(opts) => {
 const BROTH = { iekei: '#C9925A', miso: '#C98B2B', tonkotsu: '#EADBC0', tsukemen: '#7A4A26', jiro: '#A9744A', shio: '#EBD9A8', shoyu: '#8A4F2A' };
 
 async function seed(page) {
-  const records = [];
+  const records = [], myShops = [EDIT_SHOP];
   for (const [i, s] of SAMPLES.entries()) {
-    const shop = nearest(s.pos, s.genre);
+    const shop = { id: `my-sample-${i + 1}`, n: s.name, p: s.pref };
+    myShops.push({ id: shop.id, name: s.name, lat: s.pos.lat, lon: s.pos.lon, genre: s.genre, pref: s.pref, createdAt: Date.now() - s.daysAgo * 864e5 });
     const photo = await page.evaluate(`(${DRAW_RAMEN})(${JSON.stringify({ broth: BROTH[s.genre] })})`);
     records.push({
       id: `r-sample-${i + 1}`, shopId: shop.id, shopName: shop.n, pref: shop.p, genre: s.genre, date: dateAgo(s.daysAgo), stars: s.stars,
@@ -71,13 +74,14 @@ async function seed(page) {
     });
   }
   // アプリの読み込み処理（写真の検査つき）と同じ形で端末の保存先に入れる
-  await page.evaluate(async recs => {
+  await page.evaluate(async ({ recs, mine }) => {
     const db = await import('./js/db.js');
     const blobs = await Promise.all(recs.map(async r => ({ ...r, photos: await Promise.all(r.photos.map(p => fetch(p).then(x => x.blob()))) })));
     await db.putMany('records', blobs);
+    await db.putMany('myShops', mine);
     localStorage.setItem('rj.location', 'yes');
     localStorage.setItem('rj.filter', JSON.stringify({ genres: [], visit: 'all' }));
-  }, records);
+  }, { recs: records, mine: myShops });
 }
 
 // ---------- スクリーンショット ----------
@@ -122,8 +126,7 @@ await page.waitForTimeout(500);
 await capture('3-list', '近い順のリストで探す');
 
 // ④ 記録の入力（見本の写真・星・好み・メニュー名）
-await page.locator('#shop-list .shop-row').nth(2).click();
-await page.locator('.page[data-page="shop"] [data-act="record"]').click();
+await page.evaluate(async id => (await import('./js/pages.js')).openRecordEdit({ shopId: id }), EDIT_SHOP.id);
 await page.locator('.page[data-page="record-edit"]').waitFor();
 const photoB64 = (await page.evaluate(`(${DRAW_RAMEN})({ broth: '#D9A35C' })`)).split(',')[1];
 await page.locator('[data-file="library"]').setInputFiles({ name: 'ramen.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(photoB64, 'base64') });
@@ -134,7 +137,7 @@ await page.locator('#rec-menu').fill('鶏白湯そば 味玉トッピング');
 await page.locator('#rec-memo').fill('とろりとしたスープ。次は限定も食べたい');
 await page.locator('[data-level="firmness"][data-value="mid"]').click();
 await page.locator('[data-level="richness"][data-value="high"]').click();
-await page.evaluate(() => { document.querySelector('.page[data-page="record-edit"] .page-scroll').scrollTop = 120; });
+await page.evaluate(() => { document.querySelector('.page[data-page="record-edit"] .page-scroll').scrollTop = 0; });
 await page.waitForTimeout(500);
 await capture('4-record-edit', '食べた一杯をかんたん記録');
 // 入力は保存しない（見本の記録の件数を変えない）
