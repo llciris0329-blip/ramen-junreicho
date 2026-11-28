@@ -24,3 +24,11 @@ export function onRecordSaved(state, now) {
 }
 // 全画面広告を出せたとき：数え直し
 export const markInterstitialShown = now => ({ saves: 0, lastShownAt: now });
+
+// 全画面広告を「いま」出してよいか。広告の読み込みには時間がかかるので、出す直前にもう一度確かめる。
+// 出してよいのは、保存直後の区切りの画面（記録の一覧）にいて、ページ（入力・店選びなど）やダイアログを開いていないときだけ。
+// 保存から時間がたちすぎたとき（読み込みが遅い）も出さない（利用者が次の操作を始めている見込みが高いため）。
+export const INTERSTITIAL_MAX_DELAY_MS = 8000;
+export function interstitialAllowedNow({ screen, dialogOpen = false, elapsedMs = 0 }) {
+  return screen === 'records' && !dialogOpen && elapsedMs <= INTERSTITIAL_MAX_DELAY_MS;
+}

@@ -13,14 +13,15 @@
   main { max-width: 720px; margin: 0 auto; padding: 16px 16px calc(32px + var(--sab)); }
   h2 { font-size: 18px; margin: 24px 0 8px; }
   a { color: #A85A12; }
+  [hidden] { display: none !important; }
   .back { display: inline-block; min-height: 44px; line-height: 44px; }
 </style>
 </head>
 <body>
-<header><h1>プライバシーポリシー</h1></header>
+<header id="pp-header"><h1>プライバシーポリシー</h1></header>
 <main>
-<p><a class="back" href="index.html">← アプリに戻る</a></p>
-<p>（下書き・2026-11-29）</p>
+<p id="pp-back"><a class="back" href="index.html">← アプリに戻る</a></p>
+<p>制定日：2026-11-29</p>
 <p>LLC IRIS（以下「当社」）は、アプリ「らーめん巡礼帖」（以下「本アプリ」）での利用者の情報の扱いを、次のとおり定めます。</p>
 
 <h2>1. 位置情報</h2>
@@ -51,5 +52,20 @@
 <h2>7. お問い合わせ</h2>
 <p>LLC IRIS<br>メール：<a href="mailto:llciris0329@gmail.com">llciris0329@gmail.com</a></p>
 </main>
+<script>
+  // アプリの中（設定のページ）で開いたときは、上の帯と「アプリに戻る」を出さない（アプリ側の「←」で戻る）
+  if (new URLSearchParams(location.search).get('embed') === '1') {
+    document.getElementById('pp-header').hidden = true;
+    document.getElementById('pp-back').hidden = true;
+    document.querySelector('main').style.paddingBottom = 'calc(32px + var(--sab))';
+    // 外のページ・メールのリンクは、アプリ側に頼んで開いてもらう（この枠の中では開かない）
+    document.addEventListener('click', e => {
+      const a = e.target.closest('a[href]');
+      if (!a || !/^(https?:|mailto:)/.test(a.href)) return;
+      e.preventDefault();
+      parent.postMessage({ rjOpenExternal: a.href }, location.origin);
+    });
+  }
+</script>
 </body>
 </html>

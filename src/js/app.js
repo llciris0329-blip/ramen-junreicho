@@ -1,8 +1,8 @@
 // らーめん巡礼帖：起動・タブ（地図／リスト／記録／図鑑）・絞り込み
 import { GENRES, COLLECTIBLE_GENRES, GENRE_BY_KEY, genreLabel } from './genres.js';
-import { PREFECTURES } from './prefectures.js';
+import { PREFECTURES, prefFullName } from './prefectures.js';
 import { rankFor, badgesFor } from './rank.js';
-import { TOKYO_STATION, formatDistance } from './geo.js';
+import { TOKYO_STATION, formatDistance, distanceKm } from './geo.js';
 import { filterShops, sortByDistance, searchByName } from './filter.js';
 import { bannerWanted } from './ads-policy.js';
 import { state, saveFilter, loadShopData, loadPlaces, reloadUserData } from './state.js';
@@ -84,9 +84,15 @@ function renderFilters() {
   const seg = [['all', 'すべて'], ['todo', 'まだ'], ['done', '行った']]
     .map(([k, l]) => `<button type="button" data-visit="${k}" aria-pressed="${visit === k}">${l}</button>`).join('');
   const count = filteredShops().length;
+  // ジャンルで絞ったとき：ジャンルが付いていない店も多いことを知らせ、一緒に出せるようにする
+  let hint = '';
+  if (genres.length && !genres.includes('unknown')) {
+    const unknown = filterShops(state.shops, { genres: ['unknown'], visit }, state.summary.shopVisits).length;
+    if (unknown) hint = `<button type="button" class="hint-btn" data-add-unknown>ジャンル未判定の店も ${unknown.toLocaleString()} 店あります（自分で付けられます）。<u>一緒に表示する</u></button>`;
+  }
   const html = `<div class="chip-scroll" role="group" aria-label="ジャンルで絞り込む">${chips.join('')}</div>
     <div class="filter-row"><div class="seg" role="group" aria-label="行った・まだで絞り込む">${seg}</div>
-    <span class="filter-count">${count.toLocaleString()} 店</span></div>`;
+    <span class="filter-count">${count.toLocaleString()} 店</span></div>${hint}`;
   document.querySelectorAll('[data-filters]').forEach(el => {
     const scroll = el.querySelector('.chip-scroll');
     const left = scroll ? scroll.scrollLeft : 0; // 押したあとも横の位置を保つ
@@ -95,6 +101,12 @@ function renderFilters() {
   });
 }
 function onFilterClick(e) {
+  if (e.target.closest('[data-add-unknown]')) {
+    state.filter.genres = GENRES.map(x => x.key).filter(k => k === 'unknown' || state.filter.genres.includes(k));
+    saveFilter();
+    refreshShops();
+    return;
+  }
   const g = e.target.closest('[data-genre]');
   const v = e.target.closest('[data-visit]');
   if (!g && !v) return;
@@ -162,12 +174,20 @@ async function updateSuggest() {
   const box = $('#map-suggest');
   if (!q) { box.hidden = true; return; }
   const places = await loadPlaces();
-  const shopHits = searchByName(state.shops, q, s => s.name, 6);
-  const placeHits = searchByName(places, q, p => p.name, 6);
-  const items = placeHits.map(p => ({ kind: p.kind === 's' ? '駅' : '地名', name: p.name, lat: p.lat, lon: p.lon, zoom: 14 }))
-    .concat(shopHits.map(s => ({ kind: genreLabel(s.genre), name: s.name, lat: s.lat, lon: s.lon, zoom: 16, id: s.id })));
+  // 同じ名前（チェーン店・同名の駅）が並んでも見分けられるよう、近い順にして都道府県と距離を添える
+  const origin = listOrigin().pos;
+  const near = (hits, n) => sortByDistance(hits, origin).slice(0, n);
+  const shopHits = near(searchByName(state.shops, q, s => s.name, 40), 6);
+  // 地名・駅は名前の合い方の順（同じ名前の駅は近い順）、店は近い順
+  const found = searchByName(places, q, p => p.name, 30);
+  const rankOf = new Map();
+  found.forEach((p, i) => { if (!rankOf.has(p.name)) rankOf.set(p.name, i); });
+  const placeHits = found.map(p => ({ shop: p, km: distanceKm(origin, p) }))
+    .sort((a, b) => rankOf.get(a.shop.name) - rankOf.get(b.shop.name) || a.km - b.km).slice(0, 6);
+  const items = placeHits.map(({ shop: p, km }) => ({ kind: p.kind === 's' ? '駅' : '地名', name: p.name, sub: formatDistance(km), lat: p.lat, lon: p.lon, zoom: 14 }))
+    .concat(shopHits.map(({ shop: s, km }) => ({ kind: genreLabel(s.genre), name: s.name, sub: [prefFullName(s.pref), formatDistance(km)].filter(Boolean).join('・'), lat: s.lat, lon: s.lon, zoom: 16, id: s.id })));
   box.innerHTML = items.length
-    ? items.map((it, i) => `<li><button type="button" data-suggest="${i}"><span class="kind">${esc(it.kind)}</span>${esc(it.name)}</button></li>`).join('')
+    ? items.map((it, i) => `<li><button type="button" data-suggest="${i}"><span class="kind">${esc(it.kind)}</span><span class="sug-name">${esc(it.name)}</span><span class="sug-sub">${esc(it.sub)}</span></button></li>`).join('')
     : '<li class="empty" style="padding:12px">見つかりませんでした</li>';
   box._items = items;
   box.hidden = false;
@@ -270,6 +290,7 @@ function onClick(e) {
     case 'route': return openRoute(state.shopById.get(id));
     case 'edit-record': return pages.openRecordEdit({ recordId: id });
     case 'add-shop': return pages.openShopAdd({});
+    case 'fix-genre': return pages.fixGenreById(id).then(ok => { if (ok && !$('#shop-sheet').hidden) openSheet(id); });
     default: return undefined;
   }
 }
@@ -299,7 +320,7 @@ function onBack() {
 
 // ---------- 起動 ----------
 async function start() {
-  pages.init({ native, isNative, refreshShops, showTab, updateBanner, openExternal, openRoute, locate, currentPos: () => state.me || (mapView ? mapView.center() : TOKYO_STATION) });
+  pages.init({ native, isNative, refreshShops, showTab, updateBanner, currentScreen: topScreen, openExternal, openRoute, locate, currentPos: () => state.me || (mapView ? mapView.center() : TOKYO_STATION) });
   document.addEventListener('click', onClick);
   $('#menu-btn').addEventListener('click', () => pages.openSettings());
   $('#locate-btn').addEventListener('click', () => { setLocationChoice('yes'); locate(); });
@@ -311,21 +332,26 @@ async function start() {
   search.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); updateSuggest().then(() => pickSuggest(0)); } });
   document.addEventListener('pointerdown', e => { if (!e.target.closest('.map-tools')) $('#map-suggest').hidden = true; });
   if (native) native.onBackButton(onBack);
+  // プライバシーポリシー（アプリの中の枠）からの「このリンクを開いて」
+  window.addEventListener('message', e => {
+    if (e.origin === location.origin && e.data && typeof e.data.rjOpenExternal === 'string') openExternal(e.data.rjOpenExternal);
+  });
 
-  try {
-    await loadShopData();
-  } catch (e) {
-    toast('お店のデータを読み込めませんでした');
-    console.warn(e && e.message);
-  }
-  await reloadUserData();
-  renderFilters();
+  // 地図（スタイルの読み込み）と店のデータの読み込みを同時に始める（起動して3秒以内に店を出すため）
   initMap();
   showTab('map');
-  // 広告の同意（UMP。必要な地域だけ表示される）→ 現在地の説明カード（初回だけ）
-  if (native) await native.initAds();
+  const dataReady = loadShopData()
+    .catch(e => { toast('お店のデータを読み込めませんでした'); console.warn(e && e.message); })
+    .then(() => reloadUserData())
+    .then(() => refreshShops());
+  // 2回目以降の起動で「現在地を使う」なら、広告の準備を待たずに現在地を取りにいく
   if (locationChoice() === 'yes') locate({ quiet: true });
-  else await askLocationOnce();
+  // 広告の同意（UMP。必要な地域だけ表示される）→ 現在地の説明カード（初回だけ）
+  const adsReady = native ? native.initAds() : Promise.resolve();
+  await dataReady;
+  await adsReady;
+  pages.preloadInterstitialIfDue();
+  if (!locationChoice()) await askLocationOnce();
 }
 start().catch(e => console.warn('起動できませんでした：', e && e.message));
 

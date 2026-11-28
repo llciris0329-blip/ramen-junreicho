@@ -41,6 +41,8 @@ export function sanitizeShop(s) {
   };
 }
 
+export const isPhotoDataUrl = p => typeof p === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(p);
+
 // 書き出し：写真（Blob）は photoToDataUrl で文字にする
 export async function makeBackup({ records, myShops, genreFixes }, photoToDataUrl, now = new Date()) {
   const outRecords = [];
@@ -54,12 +56,15 @@ export function parseBackup(text) {
   try { j = JSON.parse(text); } catch { throw new Error('JSON として読めないファイルです'); }
   if (!j || j.app !== BACKUP_APP) throw new Error('らーめん巡礼帖の書き出しファイルではありません');
   if (j.version > BACKUP_VERSION) throw new Error('新しい版のアプリで書き出したファイルです。アプリを更新してください');
-  let skipped = 0;
+  let skipped = 0, badPhotos = 0;
   const records = [];
   for (const r of Array.isArray(j.records) ? j.records : []) {
     const s = sanitizeRecord(r);
     if (!s) { skipped++; continue; }
-    s.photos = s.photos.filter(p => typeof p === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(p));
+    // 写真は JPEG/PNG/WebP の base64 だけ。壊れた写真はその写真だけ外して数える（記録は読み込む）
+    const ok = s.photos.filter(isPhotoDataUrl);
+    badPhotos += s.photos.length - ok.length;
+    s.photos = ok;
     records.push(s);
   }
   const myShops = (Array.isArray(j.myShops) ? j.myShops : []).map(sanitizeShop).filter(Boolean);
@@ -67,5 +72,5 @@ export function parseBackup(text) {
   if (j.genreFixes && typeof j.genreFixes === 'object') {
     for (const [id, g] of Object.entries(j.genreFixes)) if (GENRE_BY_KEY[g] && typeof id === 'string') genreFixes[id.slice(0, 64)] = g;
   }
-  return { records, myShops, genreFixes, skipped };
+  return { records, myShops, genreFixes, skipped, badPhotos };
 }

@@ -35,5 +35,7 @@ export function searchByName(items, q, nameOf, limit = 8) {
     if (n.startsWith(nq)) starts.push(it); else if (n.includes(nq)) contains.push(it);
     if (starts.length >= limit) break;
   }
+  // 前方一致は短い名前を先に（「新宿」で「新宿駅」を「新宿三丁目駅」より先に）
+  starts.sort((a, b) => String(nameOf(a)).length - String(nameOf(b)).length);
   return starts.concat(contains).slice(0, limit);
 }

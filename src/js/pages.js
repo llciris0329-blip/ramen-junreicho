@@ -3,12 +3,11 @@ import { GENRES, genreLabel } from './genres.js';
 import { PREFECTURES, prefFullName } from './prefectures.js';
 import { distanceKm, formatDistance } from './geo.js';
 import { sortByDistance, searchByName } from './filter.js';
-import { onRecordSaved, markInterstitialShown, initialInterstitialState } from './ads-policy.js';
+import { onRecordSaved, markInterstitialShown, initialInterstitialState, interstitialAllowedNow, INTERSTITIAL_EVERY } from './ads-policy.js';
 import { makeBackup, parseBackup, sanitizeShop } from './backup.js';
 import { resizePhoto, blobToDataUrl, dataUrlToBlob } from './photos.js';
 import { state, reloadUserData, rebuildShops } from './state.js';
-import { esc, toast, genreChip, genreDot, starsText, openDialog, confirmDialog, photoUrl } from './ui.js';
-import { BANNER_SCREENS } from './ads-policy.js';
+import { esc, toast, genreChip, genreDot, starsText, openDialog, confirmDialog, photoUrl, dialogOpen, busy } from './ui.js';
 import * as db from './db.js';
 
 const APP_VERSION = '1.0.0';
@@ -26,7 +25,7 @@ function openPage(type, title) {
   el.dataset.page = type;
   el.innerHTML = `<header class="page-bar"><button type="button" class="icon-btn" data-page-back aria-label="戻る">←</button>
     <h1 class="page-title">${esc(title)}</h1></header>
-    ${BANNER_SCREENS.has(type) ? '<div class="ad-space"></div>' : ''}<div class="page-body"></div>`;
+    <div class="page-scroll"><div class="page-body"></div></div>`;
   const page = { type, el, body: el.querySelector('.page-body'), beforeClose: null, cleanup: null };
   el.querySelector('[data-page-back]').addEventListener('click', () => closePage(page));
   document.getElementById('pages').appendChild(el);
@@ -64,7 +63,8 @@ export function shopSummaryHtml(shop) {
   if (shop.mine) lines.push('自分で追加したお店');
   if (shop.visits) lines.push(`<strong class="visit-badge">✓ ${shop.visits}回 行きました</strong>`);
   return `<h2 class="shop-name">${esc(shop.name)}</h2>
-    <div>${genreChip(shop.genre, { guess })}${shop.fixed ? ' <span class="genre-note">（自分で直したジャンル）</span>' : ''}</div>
+    <div class="genre-line">${genreChip(shop.genre, { guess })}${shop.fixed ? ' <span class="genre-note">（自分で直したジャンル）</span>' : ''}
+      ${shop.genre === 'unknown' ? `<button type="button" class="btn btn-small btn-outline" data-action="fix-genre" data-id="${esc(shop.id)}">ジャンルを付ける</button>` : ''}</div>
     <p class="shop-meta">${lines.join('・')}</p>
     ${shop.hours ? `<p class="shop-meta">営業時間（OSM）：${esc(shop.hours)}</p>` : ''}
     ${shop.web ? `<p class="shop-meta">Webサイト：<a href="${esc(shop.web)}" data-external>${esc(shop.web)}</a></p>` : ''}`;
@@ -103,18 +103,26 @@ export function openShop(id) {
     if (act.dataset.act === 'route') ctx.openRoute(s);
     if (act.dataset.act === 'genre' && await fixGenre(s)) render();
     if (act.dataset.act === 'osm') osmHelp(s);
-    if (act.dataset.act === 'delete-shop' && await confirmDialog({ title: 'お店を削除しますか？', message: `「${s.name}」を削除します。このお店の記録は消えません。`, ok: '削除する', danger: true })) {
+    if (act.dataset.act === 'delete-shop') await busy(act, async () => {
+      if (!(await confirmDialog({ title: 'お店を削除しますか？', message: `「${s.name}」を削除します。このお店の記録は消えません。`, ok: '削除する', danger: true }))) return;
       await db.remove('myShops', id);
       await reloadUserData();
       ctx.refreshShops();
       closePage(page, { force: true });
       toast('お店を削除しました');
-    }
+    });
   });
   page.refresh = render;
   render();
 }
 
+// 店カード・店の詳細の「ジャンルを付ける」（app.js から呼ぶ）。直したら開いている店の詳細も描き直す
+export async function fixGenreById(id) {
+  const shop = state.shopById.get(id);
+  if (!shop || !(await fixGenre(shop))) return false;
+  for (const p of stack) if (p.refresh) p.refresh();
+  return true;
+}
 async function fixGenre(shop) {
   const html = `<p class="muted">いまの目安：${esc(genreLabel(shop.guess))}</p><div class="genre-pick">
     ${GENRES.map(g => `<button type="button" class="chip-toggle" data-value="${g.key}" aria-pressed="${shop.genre === g.key}">${genreDot(g.key)}${esc(g.label)}</button>`).join('')}</div>`;
@@ -231,7 +239,8 @@ export function openShopAdd({ onDone } = {}) {
       const guess = guessPref(posOf(draft.where));
       if (guess) page.body.querySelector('#add-pref').value = String(guess);
     }
-    if (e.target.closest('[data-save]')) {
+    const saveBtn = e.target.closest('[data-save]');
+    if (saveBtn) await busy(saveBtn, async () => {
       const name = page.body.querySelector('#add-name').value.trim();
       if (!name) { toast('店名を入れてください'); page.body.querySelector('#add-name').focus(); return; }
       const pos = posOf(draft.where);
@@ -243,7 +252,7 @@ export function openShopAdd({ onDone } = {}) {
       closePage(page, { force: true });
       toast('お店を追加しました');
       if (onDone) onDone(shop.id); else openShop(shop.id);
-    }
+    });
   });
 }
 
@@ -342,15 +351,16 @@ export function openRecordEdit({ recordId, shopId } = {}) {
       page.body.querySelectorAll(`[data-level="${key}"]`).forEach(b => b.setAttribute('aria-pressed', b.dataset.value === draft[key]));
       return;
     }
-    if (t.closest('[data-save]')) { await save(); return; }
-    if (t.closest('[data-delete]')) {
+    if (t.closest('[data-save]')) { await busy(t.closest('[data-save]'), save); return; }
+    const delBtn = t.closest('[data-delete]');
+    if (delBtn) await busy(delBtn, async () => {
       if (!(await confirmDialog({ title: '記録を削除しますか？', message: `${draft.date}「${draft.shopName}」の記録を削除します。元に戻せません。`, ok: '削除する', danger: true }))) return;
       await db.remove('records', draft.id);
       await reloadUserData();
       ctx.refreshShops();
       closePage(page, { force: true });
       toast('記録を削除しました');
-    }
+    });
   });
   function syncGenre() {
     page.body.querySelectorAll('[data-genre-pick]').forEach(b => b.setAttribute('aria-pressed', b.dataset.genrePick === draft.genre));
@@ -358,6 +368,7 @@ export function openRecordEdit({ recordId, shopId } = {}) {
   async function save() {
     if (!draft.shopId && !draft.shopName) { toast('お店を選んでください'); return; }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.date)) { toast('日付を入れてください'); return; }
+    if (draft.date > todayStr()) { toast('今日より後の日付は選べません'); return; }
     draft.menu = draft.menu.trim(); draft.memo = draft.memo.trim();
     draft.updatedAt = Date.now();
     try {
@@ -379,13 +390,24 @@ export function openRecordEdit({ recordId, shopId } = {}) {
 // 全画面広告：保存3回に1回・3分以上あける（ads-policy.js）。「保存しました」を0.6秒見せてから
 function loadAdState() { try { return JSON.parse(localStorage.getItem('rj.interstitial')) || initialInterstitialState(); } catch { return initialInterstitialState(); } }
 function saveAdState(s) { try { localStorage.setItem('rj.interstitial', JSON.stringify(s)); } catch { /* 保存できない */ } }
+// 起動時：前回までに保存が2回たまっていれば、全画面広告を先に読み込んでおく
+export function preloadInterstitialIfDue() {
+  if (ctx.native && loadAdState().saves >= INTERSTITIAL_EVERY - 1) ctx.native.preloadInterstitial();
+}
 function afterNewRecord() {
   if (!ctx.native) return; // Web 版では広告を出さない
   const { show, state: next } = onRecordSaved(loadAdState(), Date.now());
   saveAdState(next);
+  // 次の保存で出すかもしれないときは、今のうちに広告を読み込んでおく
+  if (!show && next.saves >= INTERSTITIAL_EVERY - 1) ctx.native.preloadInterstitial();
   if (!show) return;
+  const savedAt = Date.now();
+  // 表示の直前に、いまが「記録の一覧・ダイアログなし・保存から間もない」かを確かめる（入力などの上には出さない）
+  const canShow = () => interstitialAllowedNow({ screen: ctx.currentScreen(), dialogOpen: dialogOpen(), elapsedMs: Date.now() - savedAt });
   setTimeout(async () => {
-    if (await ctx.native.showInterstitial()) saveAdState(markInterstitialShown(Date.now()));
+    const result = await ctx.native.showInterstitial(canShow);
+    // 出せたときだけ数え直す。出さなかった（skipped／unavailable）ときは、次の保存でまた試す
+    if (result === 'shown') saveAdState(markInterstitialShown(Date.now()));
   }, 600);
 }
 
@@ -413,7 +435,7 @@ export function openSettings() {
     <p>お店のジャンルは、チェーン名・店名などから当社が自動で付けた<strong>目安</strong>です。分からないお店は「未判定」になります。違うときは、お店の詳細の「ジャンルを直す」で自分の画面だけ直せます。</p>
     <h2>このアプリについて</h2>
     <ul class="settings-list">
-      <li><a href="privacy.html">プライバシーポリシー</a></li>
+      <li><button type="button" class="btn btn-outline btn-block" data-act="privacy">プライバシーポリシー</button></li>
       <li>お問い合わせ：<a href="mailto:${CONTACT}" data-external>${CONTACT}</a></li>
       <li>運営：LLC IRIS</li>
       <li>バージョン：${APP_VERSION}</li>
@@ -421,15 +443,26 @@ export function openSettings() {
   page.body.addEventListener('click', async e => {
     const act = e.target.closest('[data-act]');
     if (!act) return;
-    if (act.dataset.act === 'export') exportData();
+    if (act.dataset.act === 'export') await busy(act, exportData);
     if (act.dataset.act === 'import') page.body.querySelector('[data-import]').click();
     if (act.dataset.act === 'privacy-options') ctx.native.showPrivacyOptions();
+    if (act.dataset.act === 'privacy') openPrivacy();
   });
   page.body.querySelector('[data-import]').addEventListener('change', async e => {
     const file = e.target.files[0];
     e.target.value = '';
     if (file) importData(await file.text());
   });
+}
+
+// プライバシーポリシー：アプリの中のページとして重ねて出す（別のページへ移ると、戻ったときにアプリが読み直しになるため）
+function openPrivacy() {
+  const page = openPage('privacy', 'プライバシーポリシー');
+  const frame = document.createElement('iframe');
+  frame.className = 'page-frame';
+  frame.title = 'プライバシーポリシー';
+  frame.src = 'privacy.html?embed=1';
+  page.el.querySelector('.page-scroll').replaceWith(frame);
 }
 
 async function exportData() {
@@ -451,7 +484,13 @@ async function exportData() {
   }
 }
 
+let importing = false;
 export async function importData(text) {
+  if (importing) return false; // 読み込み中にもう一度選ばれたときは何もしない
+  importing = true;
+  try { return await importDataOnce(text); } finally { importing = false; }
+}
+async function importDataOnce(text) {
   let data;
   try { data = parseBackup(text); } catch (e) { toast(e.message); return false; }
   const ok = await confirmDialog({
@@ -461,13 +500,25 @@ export async function importData(text) {
   });
   if (!ok) return false;
   try {
-    for (const r of data.records) r.photos = await Promise.all(r.photos.map(dataUrlToBlob));
+    // 写真は1枚ずつ確かめる。壊れた写真はその写真だけ外し、あとで枚数を知らせる（ほかは読み込む）
+    let badPhotos = data.badPhotos || 0;
+    for (const r of data.records) {
+      const blobs = [];
+      for (const p of r.photos) {
+        try {
+          const b = await dataUrlToBlob(p);
+          if (!b.size) throw new Error('空の写真');
+          blobs.push(b);
+        } catch { badPhotos++; }
+      }
+      r.photos = blobs;
+    }
     await db.putMany('records', data.records);
     await db.putMany('myShops', data.myShops);
     await db.kvSet('genreFixes', { ...state.genreFixes, ...data.genreFixes });
     await reloadUserData();
     ctx.refreshShops();
-    toast(`${data.records.length} 件の記録を読み込みました`);
+    toast(`${data.records.length} 件の記録を読み込みました${badPhotos ? `（壊れた写真 ${badPhotos} 枚は読み込みませんでした）` : ''}`, badPhotos ? 4000 : 2200);
     return true;
   } catch (e) {
     console.warn('読み込み：', e && e.message);

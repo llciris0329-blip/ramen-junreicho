@@ -36,10 +36,18 @@ export function createMap(container, { center, zoom = 14, onShopClick, onError }
     if (!errorShown && onError) { errorShown = true; onError(e && e.error); }
   });
 
-  map.on('load', () => {
+  // 店の層は、スタイル（地図の設計図）が読めた時点で足す。背景の画像を全部読み終わる 'load' まで待つと、
+  // 通信が遅いときに店がなかなか出ないため（成功の基準：起動して3秒以内に店が出る）
+  const perf = { createdAt: performance.now(), styleAt: null, firstShopsAt: null };
+  map.once('style.load', () => {
+    perf.styleAt = performance.now();
     useJapaneseLabels(map);
     map.addImage('visited-check', checkImage(), { pixelRatio: 2 });
-    map.addSource('shops', { type: 'geojson', data: pending || emptyFc(), cluster: true, clusterMaxZoom: 13, clusterRadius: 48 });
+    // 丸（circle）と文字・印（symbol）で読み込み元を分ける。文字の層があると、その元の地図片は文字の形（フォント）が
+    // 届くまで描けないため、同じ元にすると店の丸の表示がフォント待ちで遅れる
+    const clusterOpts = { cluster: true, clusterMaxZoom: 13, clusterRadius: 48 };
+    map.addSource('shops', { type: 'geojson', data: pending || emptyFc(), ...clusterOpts });
+    map.addSource('shop-labels', { type: 'geojson', data: pending || emptyFc(), ...clusterOpts });
     map.addSource('me', { type: 'geojson', data: emptyFc() });
     map.addLayer({
       id: 'clusters', type: 'circle', source: 'shops', filter: ['has', 'point_count'],
@@ -49,7 +57,7 @@ export function createMap(container, { center, zoom = 14, onShopClick, onError }
       },
     });
     map.addLayer({
-      id: 'cluster-count', type: 'symbol', source: 'shops', filter: ['has', 'point_count'],
+      id: 'cluster-count', type: 'symbol', source: 'shop-labels', filter: ['has', 'point_count'],
       layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-font': FONT, 'text-size': 14, 'text-allow-overlap': true },
       paint: { 'text-color': '#fff' },
     });
@@ -61,7 +69,7 @@ export function createMap(container, { center, zoom = 14, onShopClick, onError }
       },
     });
     map.addLayer({
-      id: 'shop-visited', type: 'symbol', source: 'shops', filter: ['all', ['!', ['has', 'point_count']], ['==', ['get', 'v'], 1]],
+      id: 'shop-visited', type: 'symbol', source: 'shop-labels', filter: ['all', ['!', ['has', 'point_count']], ['==', ['get', 'v'], 1]],
       layout: { 'icon-image': 'visited-check', 'icon-size': ['interpolate', ['linear'], ['zoom'], 10, 0.6, 16, 0.9], 'icon-offset': [12, -12], 'icon-allow-overlap': true },
     });
     map.addLayer({
@@ -69,6 +77,11 @@ export function createMap(container, { center, zoom = 14, onShopClick, onError }
       paint: { 'circle-color': '#2F80ED', 'circle-radius': 8, 'circle-stroke-color': '#fff', 'circle-stroke-width': 3 },
     });
     loaded = true;
+    // 店の丸が初めて画面に描かれた時刻を覚える（起動の速さの確認用）
+    const watch = () => {
+      if (map.queryRenderedFeatures({ layers: ['shop-points', 'clusters'] }).length) { perf.firstShopsAt = performance.now(); map.off('render', watch); }
+    };
+    map.on('render', watch);
   });
 
   map.on('click', 'clusters', async e => {
@@ -88,16 +101,18 @@ export function createMap(container, { center, zoom = 14, onShopClick, onError }
     map,
     // shops：[{ id, lat, lon, genre, visits }]
     setShops(shops) {
+      if (shops.length && !perf.shopsSetAt) perf.shopsSetAt = performance.now();
       const fc = { type: 'FeatureCollection', features: shops.map(s => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lon, s.lat] }, properties: { id: s.id, g: s.genre, v: s.visits > 0 ? 1 : 0 } })) };
-      if (loaded) map.getSource('shops').setData(fc); else pending = fc;
+      if (loaded) { map.getSource('shops').setData(fc); map.getSource('shop-labels').setData(fc); } else pending = fc;
     },
     setMe(pos) {
       const fc = pos ? { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [pos.lon, pos.lat] }, properties: {} }] } : emptyFc();
-      if (loaded) map.getSource('me').setData(fc); else map.once('load', () => map.getSource('me').setData(fc));
+      if (loaded) map.getSource('me').setData(fc); else map.once('style.load', () => setTimeout(() => map.getSource('me').setData(fc)));
     },
     flyTo(pos, z) { map.flyTo({ center: [pos.lon, pos.lat], zoom: z ?? Math.max(map.getZoom(), 14), essential: true }); },
     center() { const c = map.getCenter(); return { lat: c.lat, lon: c.lng }; },
     resize() { map.resize(); },
+    perf,
   };
 }
 // 地名の文字を日本語（name:ja → name）にする。道路番号などの name を使わない文字はそのまま

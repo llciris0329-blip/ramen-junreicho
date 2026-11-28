@@ -2,14 +2,16 @@
 <resources>
 
     <!-- Base application theme. -->
-    <style name="AppTheme" parent="Theme.AppCompat.Light.DarkActionBar">
+    <style name="AppTheme" parent="Theme.AppCompat.DayNight.DarkActionBar">
         <item name="colorPrimary">@color/noren</item>
         <item name="colorPrimaryDark">@color/noren</item>
         <item name="colorAccent">@color/soup</item>
     </style>
 
-    <!-- アプリの画面。ステータスバーは上の帯と同じ紺 -->
-    <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.Light.NoActionBar">
+    <!-- アプリの画面。ステータスバーは上の帯と同じ紺。
+         DayNight にすると、端末がダークモードのとき WebView の prefers-color-scheme が dark になる
+         （targetSdk 33 以降の WebView は、アプリのテーマが明るいかどうかで決める） -->
+    <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>

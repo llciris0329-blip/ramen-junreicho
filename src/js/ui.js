@@ -90,3 +90,13 @@ export function releasePhotoUrls(liveBlobs) {
     for (const [b, u] of photoUrls) if (!live.has(b)) { URL.revokeObjectURL(u); photoUrls.delete(b); }
   }, 3000);
 }
+
+// ---------- 保存ボタンの連打を防ぐ ----------
+// 処理が終わるまでボタンを押せなくする（連打で同じものが2件できないように）。すでに処理中なら何もしない
+export async function busy(button, fn) {
+  if (!button || button.disabled || button.dataset.busy) return undefined;
+  button.disabled = true;
+  button.dataset.busy = '1';
+  try { return await fn(); }
+  finally { button.disabled = false; delete button.dataset.busy; }
+}

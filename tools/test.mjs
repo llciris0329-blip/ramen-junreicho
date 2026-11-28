@@ -10,7 +10,7 @@ import { findAdsProblems } from './app/check-release.mjs';
 import { GENRES, GENRE_BY_KEY, COLLECTIBLE_GENRES } from '../src/js/genres.js';
 import { PREFECTURES } from '../src/js/prefectures.js';
 import { RANKS, rankFor, summarize, badgesFor } from '../src/js/rank.js';
-import { bannerWanted, onRecordSaved, markInterstitialShown, initialInterstitialState, INTERSTITIAL_GAP_MS } from '../src/js/ads-policy.js';
+import { bannerWanted, onRecordSaved, markInterstitialShown, initialInterstitialState, INTERSTITIAL_GAP_MS, interstitialAllowedNow, INTERSTITIAL_MAX_DELAY_MS } from '../src/js/ads-policy.js';
 import { TEST_ADS, PRODUCTION_ADS, adsFor, isTestAds } from '../src/ads-config.js';
 import { parseBackup, makeBackup, sanitizeRecord } from '../src/js/backup.js';
 import { filterShops, sortByDistance, searchByName, normalizeText } from '../src/js/filter.js';
@@ -51,12 +51,21 @@ await test('ジャンル判定：店名のキーワード', () => {
   assert.equal(g('横浜家系ラーメン 中野家'), 'iekei', '「家系」を含む');
   assert.equal(g('博多豚骨らーめん'), 'tonkotsu');
   assert.equal(g('熟成醤油ラーメン'), 'shoyu');
+  assert.equal(g('博多ラーメン 一双'), 'tonkotsu', '「博多」は豚骨');
+  assert.equal(g('長浜屋台'), 'tonkotsu', '「長浜」は豚骨');
+  assert.equal(g('久留米 大砲'), 'tonkotsu', '「久留米」は豚骨');
+  assert.equal(g('中華そば 青空'), 'shoyu', '「中華そば」は醤油（目安）');
+  assert.equal(g('煮干中華そば 鈴蘭'), 'niboshi', '煮干しを先に見る');
+  assert.equal(g('博多担々麺 有吉商店'), 'tantan', '担々を先に見る');
+  assert.equal(g('ラーメン魁力屋 新宿店'), 'shoyu');
+  assert.equal(g('博多一幸舎'), 'tonkotsu');
+  assert.equal(g('長浜塩元帥'), 'shio', 'チェーン名を先に見る');
 });
 await test('ジャンル判定：「〇〇家」だけでは家系にしない・分からなければ未判定', () => {
   const g = name => classifyGenre({ name }, rules);
   assert.equal(g('ラーメン 田中家'), 'unknown');
   assert.equal(g('らーめん 山田家'), 'unknown');
-  assert.equal(g('中華そば 青空'), 'unknown');
+  assert.equal(g('らーめん 青空'), 'unknown');
   assert.equal(g('ラーメン山岡家'), 'unknown', 'いろいろな見方があるチェーンは入れない');
   assert.equal(g('塩田屋'), 'unknown', '「塩」だけでは塩にしない');
   assert.equal(g(''), 'unknown');
@@ -131,6 +140,25 @@ await test('全画面広告：保存3回に1回、3分以上あける', () => {
   assert.equal(onRecordSaved(st, t).show, true);
   assert.equal(onRecordSaved({ saves: 3, lastShownAt: null }, t).show, true);
   assert.equal(onRecordSaved(null, t).show, false, '壊れた状態でも落ちない');
+});
+
+await test('全画面広告：出す直前に、いまの画面が「記録の一覧」でなければ出さない', () => {
+  assert.equal(interstitialAllowedNow({ screen: 'records', elapsedMs: 1500 }), true, '保存直後の記録の一覧');
+  for (const screen of ['record-edit', 'shop-pick', 'shop-add', 'map', 'list', 'zukan', 'shop', 'settings', 'privacy', null]) {
+    assert.equal(interstitialAllowedNow({ screen, elapsedMs: 1500 }), false, `${screen} では出さない`);
+  }
+  assert.equal(interstitialAllowedNow({ screen: 'records', dialogOpen: true, elapsedMs: 1500 }), false, 'ダイアログ中は出さない');
+  assert.equal(interstitialAllowedNow({ screen: 'records', elapsedMs: INTERSTITIAL_MAX_DELAY_MS + 1 }), false, '読み込みに時間がかかったら出さない');
+  // 出さなかったときは数え直さないので、次の保存でまた試す
+  const st = onRecordSaved({ saves: 2, lastShownAt: null }, 0).state;
+  assert.equal(onRecordSaved(st, 1000).show, true);
+});
+await test('pages.js：全画面広告は表示の直前に画面を確かめ、出せたときだけ数え直す', () => {
+  const t = fs.readFileSync(path.join(ROOT, 'src/js/pages.js'), 'utf8');
+  assert.match(t, /showInterstitial\(canShow\)/);
+  assert.match(t, /result === 'shown'\) saveAdState\(markInterstitialShown/);
+  const n = fs.readFileSync(path.join(ROOT, 'src/js/native.js'), 'utf8');
+  assert.ok((n.match(/if \(!canShow\(\)\)/g) || []).length >= 3, '読み込みの前・読み込みのあと・表示の直前で確かめる');
 });
 
 // ---------- 広告ID ----------
@@ -236,6 +264,10 @@ await test('読み込み：違うファイル・壊れた記録・危ない写�
   assert.equal(r.records.length, 1); assert.equal(r.skipped, 2);
   assert.equal(r.records[0].genre, 'unknown'); assert.equal(r.records[0].stars, 5);
   assert.deepEqual(r.records[0].photos, ['data:image/jpeg;base64,AA']);
+  assert.equal(r.badPhotos, 2, '外した写真の枚数を数える');
+  const r2 = parseBackup(JSON.stringify({ app: 'ramen-junreicho', version: 1, records: [{ id: 'x', date: '2026-11-29', photos: ['data:image/jpeg;base64,!!!!', 'data:image/png;base64,iVBO'] }] }));
+  assert.equal(r2.records.length, 1, '壊れた写真があっても記録は読み込む');
+  assert.deepEqual(r2.records[0].photos, ['data:image/png;base64,iVBO']);
   assert.equal(r.myShops.length, 0);
   assert.deepEqual(r.genreFixes, { n2: 'jiro' });
   assert.equal(sanitizeRecord({ id: 'a', date: '2026-01-01', photos: [1, 2, 3, 4] }).photos.length, 3, '写真は3枚まで');
@@ -255,7 +287,7 @@ await test('検索：カタカナ/ひらがな・全角/半角をそろえる・
   assert.equal(normalizeText('ラーメン　ＡＢＣ'), 'らーめんabc');
   const items = [{ n: '新宿三丁目駅' }, { n: '西新宿駅' }, { n: '新宿駅' }];
   assert.deepEqual(searchByName(items, 'しんじゅく', x => x.n), []);
-  assert.deepEqual(searchByName(items, '新宿', x => x.n).map(x => x.n), ['新宿三丁目駅', '新宿駅', '西新宿駅']);
+  assert.deepEqual(searchByName(items, '新宿', x => x.n).map(x => x.n), ['新宿駅', '新宿三丁目駅', '西新宿駅']);
   assert.deepEqual(searchByName([{ n: 'ラーメン二郎' }], 'らーめん', x => x.n).length, 1);
 });
 await test('距離', () => {

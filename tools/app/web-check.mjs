@@ -48,6 +48,11 @@ try {
   await page.locator('#screen-map [data-genre="iekei"]').click();
   const after = await countText();
   check('ジャンル「家系」で絞り込める', after !== before, `${before} → ${after}`);
+  const hint = await page.locator('#screen-map [data-add-unknown]').textContent().catch(() => '');
+  check('ジャンルで絞ると「未判定の店も◯店あります」が出る', /ジャンル未判定の店も [\d,]+ 店あります/.test(hint), hint.trim());
+  await shot('02b-filter-hint');
+  await page.locator('#screen-map [data-add-unknown]').click();
+  check('「一緒に表示する」で未判定も絞り込みに入る', await page.locator('#screen-map [data-genre="unknown"][aria-pressed="true"]').count() === 1);
   await page.locator('#screen-map [data-visit="todo"]').click();
   check('「まだ」に切り替えられる', await page.locator('#screen-map [data-visit="todo"][aria-pressed="true"]').count() === 1);
   await page.locator('#screen-map [data-visit="all"]').click();
@@ -85,6 +90,7 @@ try {
   await page.locator('#map-search').fill('新宿');
   await page.locator('#map-suggest:not([hidden]) [data-suggest]').first().waitFor({ timeout: 5000 });
   await shot('04-search');
+  check('検索の候補の店に都道府県と距離が添えてある', /(都|道|府|県)・[\d.]+k?m/.test(await page.locator('#map-suggest').textContent()));
   const c0 = await page.evaluate(() => window.__rj.mapView().center());
   await page.locator('#map-suggest [data-suggest]').first().click();
   await page.waitForTimeout(2500);
@@ -115,6 +121,13 @@ try {
   await page.locator('#rec-menu').fill('特製味噌らーめん');
   await page.locator('#rec-memo').fill('<b>エスケープ確認</b> 野菜多め');
   await shot('07-record-edit');
+  await page.locator('#rec-date').fill('2099-12-31');
+  await page.locator('#rec-date').dispatchEvent('change');
+  await page.locator('[data-save]').click();
+  check('未来の日付では保存できない', (await toastText()).includes('今日より後の日付は選べません'));
+  await page.waitForTimeout(2400);
+  await page.locator('#rec-date').fill(await page.evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }));
+  await page.locator('#rec-date').dispatchEvent('change');
   await page.locator('[data-save]').click();
   check('保存すると「保存しました」と出る', (await toastText()).includes('保存しました'));
   await page.locator('#record-list .record-card').first().waitFor();
@@ -139,8 +152,12 @@ try {
   await page.locator('#add-name').fill('テスト中華そば');
   await page.locator('[data-genre-pick="shoyu"]').click();
   await shot('10-shop-add');
-  await page.locator('.page[data-page="shop-add"] [data-save]').click();
+  // 「追加する」を連打しても1件だけ（保存中はボタンを押せない）
+  const shopsBefore = await page.evaluate(() => window.__rj.state.myShops.length);
+  await page.evaluate(() => { const b = document.querySelector('.page[data-page="shop-add"] [data-save]'); b.click(); b.click(); b.click(); });
   await page.locator('.page[data-page="record-edit"]').waitFor();
+  await page.waitForTimeout(500);
+  check('「追加する」の連打で店が重複しない', await page.evaluate(n => window.__rj.state.myShops.length === n + 1 && document.querySelectorAll('.page[data-page="record-edit"]').length === 1, shopsBefore));
   check('追加した店が記録の入力に入る', (await page.locator('.picked-shop').textContent()).includes('テスト中華そば'));
   await page.locator('[data-star="3"]').click();
   await page.locator('.page[data-page="record-edit"] [data-save]').click();
@@ -160,6 +177,13 @@ try {
   check('ジャンル図鑑で味噌が開いている', await page.locator('.genre-card:not(.locked)').count() === 1);
   check('バッジ「はじめての一杯」', await page.locator('.badge.earned', { hasText: 'はじめての一杯' }).count() === 1);
   await shot('11-zukan');
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.waitForTimeout(300);
+  const cut = await page.evaluate(() => [...document.querySelectorAll('.pref-tile')].filter(t => t.scrollHeight > t.clientHeight + 1 || t.scrollWidth > t.clientWidth + 1).map(t => t.textContent));
+  check('幅360pxでも都道府県の名前が切れない', cut.length === 0, cut.join('・'));
+  await page.locator('.pref-map').scrollIntoViewIfNeeded();
+  await shot('11b-pref-map-360');
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('.tabs [data-tab="map"]').click();
   await page.waitForTimeout(1500);
   await page.evaluate(() => { const s = window.__rj.state.shopById.get(window.__rj.state.records[0].shopId); window.__rj.mapView().map.jumpTo({ center: [s.lon, s.lat], zoom: 17 }); });
@@ -172,6 +196,15 @@ try {
   await page.locator('#menu-btn').click();
   await page.locator('.page[data-page="settings"]').waitFor();
   await shot('13-settings');
+  await page.evaluate(() => { window.__notReloaded = true; });
+  await page.locator('[data-act="privacy"]').click();
+  await page.locator('.page[data-page="privacy"] iframe').waitFor();
+  await page.waitForTimeout(800);
+  const ppText = await page.frameLocator('.page[data-page="privacy"] iframe').locator('main').textContent();
+  check('プライバシーポリシーに「下書き」が無く、制定日がある', !ppText.includes('下書き') && ppText.includes('制定日：2026-11-29'));
+  await shot('13b-privacy');
+  await page.locator('.page[data-page="privacy"] [data-page-back]').click();
+  check('プライバシーポリシーから戻ってもアプリを読み直さない', await page.evaluate(() => window.__notReloaded === true && !!document.querySelector('.page[data-page="settings"]')));
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('[data-act="export"]').click()]);
   const file = path.join(OUT, '..', 'export-sample.tmp.json');
   await download.saveAs(file);
@@ -190,6 +223,14 @@ try {
   await page.waitForTimeout(1000);
   check('読み込むと記録（写真つき）が戻る', await page.evaluate(() => window.__rj.state.records.length === 1 && window.__rj.state.records[0].photos[0] instanceof Blob));
   fs.rmSync(file);
+  // 写真が1枚だけ壊れている記録：その写真だけ外して、ほかは読み込む
+  const broken = { ...exported, records: [{ ...exported.records[0], id: 'r-broken-photo', photos: [exported.records[0].photos[0], 'data:image/jpeg;base64,!!!!'] }] };
+  await page.locator('[data-import]').setInputFiles({ name: 'broken.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(broken)) });
+  await page.getByRole('dialog').getByRole('button', { name: '読み込む' }).click();
+  await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('壊れた写真'), null, { timeout: 5000 }).catch(() => {});
+  const brokenMsg = await page.locator('#toast').textContent();
+  check('写真1枚が壊れていても、その写真だけ外して読み込む', brokenMsg.includes('壊れた写真 1 枚') && await page.evaluate(() => (window.__rj.state.records.find(r => r.id === 'r-broken-photo') || {}).photos?.length === 1), brokenMsg);
+  await page.waitForTimeout(4200);
   await page.locator('[data-import]').setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"app":"other"}') });
   check('違うファイルは読み込まずに知らせる', (await toastText()).includes('書き出しファイルではありません'));
   await page.locator('.page[data-page="settings"] [data-page-back]').click();
@@ -199,6 +240,16 @@ try {
   await page.locator('.tabs [data-tab="records"]').click();
   await page.waitForTimeout(300);
   await shot('14-records-dark');
+
+  // 10b. 起動の速さ（2回目の起動：キャッシュあり）：店の丸が地図に出るまで
+  const times = [];
+  for (let i = 0; i < 3; i++) {
+    await page.reload();
+    await page.waitForFunction(() => window.__rj && window.__rj.mapView() && window.__rj.mapView().perf.firstShopsAt, null, { timeout: 20000 });
+    times.push(Math.round(await page.evaluate(() => window.__rj.mapView().perf.firstShopsAt)));
+  }
+  check('起動して3秒以内に店が地図に出る（2回目以降の起動。ページを開いてからの時間）', Math.max(...times) <= 3000, `${times.join('・')} ms`);
+  fs.writeFileSync(path.join(OUT, 'web-startup-times.txt'), `Mac の Chrome（Playwright、ヘッドレス）での2回目以降の起動：ページを開いてから店の丸が地図に出るまで ${times.join('・')} ms\n`);
 
   // 11. 位置情報を断ったとき：東京駅が中心
   const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'ja-JP' });

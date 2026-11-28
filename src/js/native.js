@@ -147,19 +147,40 @@ export async function showPrivacyOptions() {
 
 // 時間切れで先に諦めたあとに、元の呼び出しが失敗しても「処理されないエラー」にならないよう、元の方にも catch を付ける
 const withTimeout = (p, ms) => { p.catch(() => {}); return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]); };
-// 全画面広告を出す。戻り値：true（出した）／false（通信なし・在庫なしなどで出せなかった）
-// 出している間はバナーを隠し、閉じたら元に戻す
-export async function showInterstitial() {
-  if (!(await withTimeout(initAds(), 8000).catch(() => false))) return false;
-  try { await withTimeout(AdMob.prepareInterstitial({ adId: ADS.interstitial, isTesting: IS_TEST_ADS }), 12000); }
-  catch (e) { console.warn('全画面広告を読み込めませんでした：', e && e.message); return false; }
+// 全画面広告は、出しそうな保存の1回前に先に読み込んでおく（保存の直後にすぐ出せるように。
+// 読み込みを待っている間に利用者が次の操作を始めると、出せなくなるため）
+const inter = { ready: false, loading: null };
+export function preloadInterstitial() {
+  if (inter.ready || inter.loading) return inter.loading || Promise.resolve(true);
+  inter.loading = (async () => {
+    if (!(await withTimeout(initAds(), 8000).catch(() => false))) return false;
+    try {
+      await withTimeout(AdMob.prepareInterstitial({ adId: ADS.interstitial, isTesting: IS_TEST_ADS }), 30000);
+      inter.ready = true;
+    } catch (e) { console.warn('全画面広告を読み込めませんでした：', e && e.message); }
+    return inter.ready;
+  })().finally(() => { inter.loading = null; });
+  return inter.loading;
+}
+
+// 全画面広告を出す。戻り値：'shown'（出した）／'skipped'（いまは出してよい画面ではない）／'unavailable'（通信なし・在庫なしなど）
+// canShow：表示の直前に呼ぶ関数。false なら出さない（読み込みに時間がかかり、その間に入力などを始めていたとき）
+export async function showInterstitial(canShow = () => true) {
+  if (!canShow()) return 'skipped';
+  if (!inter.ready) await withTimeout(preloadInterstitial(), 12000).catch(() => false);
+  if (!inter.ready) return 'unavailable';
+  if (!canShow()) return 'skipped'; // 読み込んだ広告はそのまま次の機会に使う
   return new Promise(resolve => {
     let finished = false;
     const handles = [];
     const finish = v => { if (finished) return; finished = true; handles.forEach(h => h.then(x => x.remove()).catch(() => {})); resolve(v); };
-    handles.push(AdMob.addListener('interstitialAdDismissed', () => finish(true)));
-    handles.push(AdMob.addListener('interstitialAdFailedToShow', () => finish(false)));
-    Promise.all(handles).then(() => AdMob.showInterstitial()).then(() => { ads.counts.interstitial++; })
-      .catch(e => { console.warn('全画面広告を出せませんでした：', e && e.message); finish(false); });
+    handles.push(AdMob.addListener('interstitialAdDismissed', () => finish('shown')));
+    handles.push(AdMob.addListener('interstitialAdFailedToShow', () => { inter.ready = false; finish('unavailable'); }));
+    Promise.all(handles).then(() => {
+      // 待ち受けの登録の間に画面が変わったときも出さない
+      if (!canShow()) { finish('skipped'); return undefined; }
+      inter.ready = false; // 一度出した広告は使えない
+      return AdMob.showInterstitial().then(() => { ads.counts.interstitial++; });
+    }).catch(e => { console.warn('全画面広告を出せませんでした：', e && e.message); finish('unavailable'); });
   });
 }

@@ -12,17 +12,27 @@ OK  地図の画面ではバナーを出さない
 OK  リストの上部にテストバナーが出る（{"mode":"test","ready":true,"bannerShown":true,"bannerHeight":64,"banner":1,"interstitial":0}）
 OK  バナーの高さぶん画面の中身が下がる（--ad-top 72px）
 画面：emulator-04-list-banner.png
+OK  リストをスクロールしても中身がバナーの下にもぐらない（スクロール範囲の上端は上の帯から 72px 下（バナー 72px））
+画面：emulator-05-list-scrolled.png
 OK  記録の入力ではバナーを出さない（1回目）
-画面：emulator-05-record-edit.png
+画面：emulator-06-record-edit.png
+OK  1回目の保存のあとは全画面広告を出さない
 OK  記録の入力ではバナーを出さない（2回目）
-OK  記録の入力ではバナーを出さない（3回目）
-OK  3回目の保存のあとにテストの全画面広告が出る（topResumedActivity=ActivityRecord{266674880 u0 io.github.fullmoonsatoshisudo.ramenjunreicho/com.google.android.gms.ads.AdActivity t97}）
-画面：emulator-06-interstitial.png
+OK  2回目の保存のあとは全画面広告を出さない
+OK  保存の直後に「＋ 記録する」を押せた
+OK  3回目の保存の直後に入力を始めると、入力画面の上に全画面広告を出さない（topResumedActivity=ActivityRecord{153867495 u0 io.github.fullmoonsatoshisudo.ramenjunreicho/.MainActivity t90}）
+画面：emulator-07-record-edit-no-ad.png
+OK  次の保存のあと、記録の一覧で全画面広告が出る（topResumedActivity=ActivityRecord{60869392 u0 io.github.fullmoonsatoshisudo.ramenjunreicho/com.google.android.gms.ads.AdActivity t90}）
+画面：emulator-08-interstitial.png
 OK  全画面広告を閉じるとアプリに戻る
-OK  記録が3件ある
+OK  記録が4件ある
 OK  記録の一覧の上部にバナーが出る
-画面：emulator-07-records.png
-画面：emulator-08-zukan.png
+画面：emulator-09-records.png
+画面：emulator-10-zukan.png
+起動して店の丸が地図に出るまで：起動の操作から 14118ms（ページ内では 10024ms） ／ 起動の操作から 9341ms（ページ内では 6635ms）（エミュレーターは実機より遅い。CDP の確認の間隔は0.5秒）
+画面：emulator-11-restart-map.png
+OK  端末がダークモードならアプリも暗くなる（rgb(20, 24, 31)）
+画面：emulator-12-dark-records.png
 OK  クラッシュが無い
 OK  JS のエラーが無い
 

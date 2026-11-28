@@ -148,25 +148,55 @@ try {
   const space = await js("getComputedStyle(document.documentElement).getPropertyValue('--ad-top')");
   check('バナーの高さぶん画面の中身が下がる', parseFloat(space) > 0, `--ad-top ${space}`);
   shot('list-banner');
+  // スクロールしても中身がバナーの下にもぐらない：スクロールする範囲そのものがバナーの下から始まる
+  await js("document.querySelector('#screen-list').scrollTop = 600; true");
+  await sleep(1000);
+  const scrollTop = await js("(() => { const r = document.querySelector('#screen-list').getBoundingClientRect(); const h = document.querySelector('#appbar').getBoundingClientRect(); return Math.round(r.top - h.bottom); })()");
+  check('リストをスクロールしても中身がバナーの下にもぐらない', scrollTop >= parseFloat(space) - 1, `スクロール範囲の上端は上の帯から ${scrollTop}px 下（バナー ${space}）`);
+  shot('list-scrolled');
 
-  // 4. 記録を3回保存 → 3回目のあとに全画面広告（テスト）
-  for (let i = 1; i <= 3; i++) {
+  // 4. 記録を保存 → 3回目の直後にすぐ次の入力を始めると、全画面広告は入力画面の上に出ない（出さずに次の機会へ）
+  //    → 4回目を保存して記録の一覧にいると、そこで全画面広告が出る
+  const openRecordFromList = async i => {
     await click('.tabs [data-tab="list"]');
     await waitFor("document.querySelector('#shop-list .shop-row')");
     await click(`#shop-list li:nth-child(${i}) .shop-row`);
     await waitFor(".page[data-page='shop'] [data-act='record'] ? true : false");
     await click(".page[data-page='shop'] [data-act='record']");
     await waitFor("document.querySelector('.page[data-page=\"record-edit\"]')");
-    check(`記録の入力ではバナーを出さない（${i}回目）`, await waitFor('!window.__rj.adDebug().bannerShown', 5000));
+  };
+  const fillAndSave = async () => {
     await click('[data-star="4"]');
     await js("document.querySelector('#rec-menu').value = 'らーめん'; document.querySelector('#rec-menu').dispatchEvent(new Event('input', { bubbles: true })); true");
-    if (i === 1) shot('record-edit');
     await click('.page[data-page="record-edit"] [data-save]');
+  };
+  const waitAd = async sec => { for (let i = 0; i < sec; i++) { if (/AdActivity/.test(topActivity())) return true; await sleep(1000); } return false; };
+  for (let i = 1; i <= 2; i++) {
+    await openRecordFromList(i);
+    check(`記録の入力ではバナーを出さない（${i}回目）`, await waitFor('!window.__rj.adDebug().bannerShown', 5000));
+    if (i === 1) shot('record-edit');
+    await fillAndSave();
     await sleep(2500);
+    check(`${i}回目の保存のあとは全画面広告を出さない`, !/AdActivity/.test(topActivity()));
   }
-  let interstitial = false;
-  for (let i = 0; i < 20 && !interstitial; i++) { interstitial = /AdActivity/.test(topActivity()); if (!interstitial) await sleep(1000); }
-  check('3回目の保存のあとにテストの全画面広告が出る', interstitial, topActivity().trim());
+  // 3回目：保存してすぐ「＋ 記録する」→ 店を選んで入力を始める
+  await openRecordFromList(3);
+  // 保存が終わって記録の一覧に戻った瞬間（全画面広告を出す 0.6秒より前）に「＋ 記録する」を押す
+  const fabClicked = js(`new Promise(res => { const t = setInterval(() => {
+    if (!document.querySelector('.page') && !document.querySelector('#screen-records').hidden) { clearInterval(t); document.querySelector('#fab-record').click(); res(true); }
+  }, 20); setTimeout(() => { clearInterval(t); res(false); }, 15000); })`);
+  await fillAndSave();
+  check('保存の直後に「＋ 記録する」を押せた', await fabClicked);
+  await waitFor("document.querySelector('.page[data-page=\"shop-pick\"] [data-pick]')", 10000);
+  await js("document.querySelector('.page[data-page=\"shop-pick\"] [data-pick]').click(); true");
+  await waitFor("document.querySelector('.page[data-page=\"record-edit\"]')", 10000);
+  const adOverEdit = await waitAd(20);
+  check('3回目の保存の直後に入力を始めると、入力画面の上に全画面広告を出さない', !adOverEdit, topActivity().trim());
+  shot('record-edit-no-ad');
+  // 4回目：入力を保存 → 記録の一覧で全画面広告
+  await fillAndSave();
+  const interstitial = await waitAd(25);
+  check('次の保存のあと、記録の一覧で全画面広告が出る', interstitial, topActivity().trim());
   await sleep(4000);
   shot('interstitial');
   // 閉じる（閉じるボタンが出るまで待って押す。見つからなければ戻るボタン）
@@ -177,12 +207,43 @@ try {
   }
   check('全画面広告を閉じるとアプリに戻る', !/AdActivity/.test(topActivity()));
   await sleep(2000);
-  check('記録が3件ある', (await js('window.__rj.state.records.length')) === 3);
+  check('記録が4件ある', (await js('window.__rj.state.records.length')) === 4);
   check('記録の一覧の上部にバナーが出る', await waitFor('window.__rj.adDebug().bannerShown', 15000));
   shot('records');
   await click('.tabs [data-tab="zukan"]');
   await sleep(2500);
   shot('zukan');
+
+  // 5. 起動の速さ：アプリを閉じて起動し直し、店の丸が地図に出るまで（現在地は「使う」になっている）
+  const startTimes = [];
+  for (let i = 0; i < 2; i++) {
+    adb('shell', 'am', 'force-stop', PKG);
+    await sleep(2000);
+    const t0 = Date.now();
+    adb('shell', 'am', 'start', '-n', `${PKG}/.MainActivity`);
+    await connect();
+    await waitFor('window.__rj && window.__rj.mapView() && window.__rj.mapView().perf.firstShopsAt', 60000);
+    const wall = Date.now() - t0;
+    const inPage = Math.round(await js('window.__rj.mapView().perf.firstShopsAt'));
+    startTimes.push(`起動の操作から ${wall}ms（ページ内では ${inPage}ms）`);
+  }
+  note(`起動して店の丸が地図に出るまで：${startTimes.join(' ／ ')}（エミュレーターは実機より遅い。CDP の確認の間隔は0.5秒）`);
+  shot('restart-map');
+
+  // 6. ダークモード：端末をダークにして起動し直すと、アプリも暗くなる
+  adb('shell', 'cmd', 'uimode', 'night', 'yes');
+  adb('shell', 'am', 'force-stop', PKG);
+  await sleep(2000);
+  adb('shell', 'am', 'start', '-n', `${PKG}/.MainActivity`);
+  await connect();
+  await waitFor('!!window.__rj', 30000);
+  await sleep(4000);
+  const dark = await js("matchMedia('(prefers-color-scheme: dark)').matches && getComputedStyle(document.body).backgroundColor");
+  check('端末がダークモードならアプリも暗くなる', dark === 'rgb(20, 24, 31)', String(dark));
+  await click('.tabs [data-tab="records"]');
+  await sleep(2500);
+  shot('dark-records');
+  adb('shell', 'cmd', 'uimode', 'night', 'no');
 
   // 5. エラー
   const log = adb('logcat', '-d', '-v', 'brief');

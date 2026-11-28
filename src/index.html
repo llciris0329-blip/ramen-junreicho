@@ -9,6 +9,8 @@
 <link rel="icon" href="assets/icon-192.png">
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
 <link rel="stylesheet" href="css/style.css">
+<!-- 店のデータは地図の準備と同時に読み始める（起動を速くするため） -->
+<link rel="preload" href="data/shops.json" as="fetch" crossorigin>
 </head>
 <body>
 <header class="appbar" id="appbar">
@@ -33,7 +35,6 @@
   </section>
 
   <section class="screen" id="screen-list" data-tab="list" aria-label="リスト" hidden>
-    <div class="ad-space"></div>
     <div class="list-tools"><div class="filters" data-filters></div></div>
     <p class="list-origin" id="list-origin"></p>
     <ul class="shop-list" id="shop-list"></ul>
@@ -45,13 +46,11 @@
   </section>
 
   <section class="screen" id="screen-records" data-tab="records" aria-label="記録" hidden>
-    <div class="ad-space"></div>
     <ul class="record-list" id="record-list"></ul>
     <button class="fab" id="fab-record" type="button">＋ 記録する</button>
   </section>
 
   <section class="screen" id="screen-zukan" data-tab="zukan" aria-label="図鑑" hidden>
-    <div class="ad-space"></div>
     <div id="zukan"></div>
   </section>
 </main>

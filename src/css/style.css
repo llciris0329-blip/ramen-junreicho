@@ -58,11 +58,10 @@ a { color: var(--orange-text); }
 
 /* ---------- 画面（タブ） ---------- */
 main { position: fixed; top: calc(var(--header-h) + var(--sat)); bottom: calc(var(--tab-h) + var(--sab)); left: 0; right: 0; }
-.screen { position: absolute; inset: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
-.screen > *:not(.map):not(.shop-sheet):not(.fab):not(.ad-space):not(.map-credit):not(.map-message) { max-width: 720px; margin-left: auto; margin-right: auto; }
-/* 上部バナーの場所（バナーは Android の部品として WebView の上に重なるので、その分だけあける） */
-.ad-space { height: var(--ad-top); transition: height .15s; }
-#screen-map { overflow: hidden; display: flex; flex-direction: column; }
+/* 上部バナーが出ているときは、スクロールする範囲そのものをバナーの下から始める（中身がバナーの下にもぐらないように） */
+.screen { position: absolute; top: var(--ad-top); left: 0; right: 0; bottom: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.screen > *:not(.map):not(.shop-sheet):not(.fab):not(.map-credit):not(.map-message) { max-width: 720px; margin-left: auto; margin-right: auto; }
+#screen-map { top: 0; overflow: hidden; display: flex; flex-direction: column; } /* 地図には広告を出さない */
 
 /* ---------- 下のタブ ---------- */
 .tabs {
@@ -108,6 +107,8 @@ main { position: fixed; top: calc(var(--header-h) + var(--sat)); bottom: calc(va
 .suggest button { display: flex; width: 100%; min-height: 44px; padding: 8px 12px; border: 0; background: transparent; text-align: left; gap: 8px; align-items: center; cursor: pointer; }
 .suggest button:active { background: var(--chip-off); }
 .suggest .kind { font-size: 12px; color: var(--text-sub); white-space: nowrap; }
+.suggest .sug-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.suggest .sug-sub { font-size: 12px; color: var(--text-sub); white-space: nowrap; }
 .filters { padding: 8px 0; }
 .chip-scroll { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
 .chip-scroll::-webkit-scrollbar { display: none; }
@@ -129,6 +130,11 @@ main { position: fixed; top: calc(var(--header-h) + var(--sat)); bottom: calc(va
 @media (prefers-color-scheme: dark) { .seg button[aria-pressed="true"] { background: var(--orange); color: #222; } }
 .filter-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .filter-count { font-size: 14px; color: var(--text-sub); margin-top: 8px; }
+.hint-btn {
+  display: block; width: 100%; margin-top: 8px; min-height: 44px; padding: 6px 12px; border-radius: 8px; cursor: pointer; text-align: left;
+  border: 1px dashed #9E9E9E; background: var(--surface); color: var(--text); font-size: 14px; line-height: 1.4;
+}
+.genre-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 /* ジャンルの丸ラベル（色だけに頼らず必ず文字も出す） */
 .genre-chip {
@@ -206,9 +212,11 @@ main { position: fixed; top: calc(var(--header-h) + var(--sat)); bottom: calc(va
 .genre-card.locked { filter: grayscale(1); opacity: .55; }
 .title-badge { display: inline-block; margin-top: 8px; padding: 4px 12px; border-radius: 16px; background: var(--orange); color: #222; font-weight: 800; }
 .pref-map { display: grid; grid-template-columns: repeat(13, 1fr); gap: 3px; margin: 8px 0; }
+/* 都道府県の名前は縦書きにして、3文字（神奈川・和歌山・鹿児島・北海道）も幅の狭いタイルに収める */
 .pref-tile {
-  aspect-ratio: 1; border-radius: 4px; background: var(--chip-off); color: var(--text-sub);
-  font-size: 10px; line-height: 1.1; display: flex; align-items: center; justify-content: center; text-align: center; overflow: hidden;
+  aspect-ratio: 2 / 3; border-radius: 4px; background: var(--chip-off); color: var(--text-sub);
+  font-size: clamp(9px, 2.6vw, 13px); line-height: 1; writing-mode: vertical-rl; letter-spacing: 0;
+  display: flex; align-items: center; justify-content: center; text-align: center; overflow: hidden; white-space: nowrap;
 }
 .pref-tile.done { background: var(--orange); color: #222; font-weight: 700; }
 .badge-list { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
@@ -217,11 +225,13 @@ main { position: fixed; top: calc(var(--header-h) + var(--sat)); bottom: calc(va
 .badge .b-mark { font-size: 18px; margin-right: 4px; }
 
 /* ---------- 重ねるページ ---------- */
-.page {
-  position: fixed; inset: 0; z-index: 40; background: var(--bg);
-  overflow-y: auto; -webkit-overflow-scrolling: touch;
-  padding-top: calc(var(--header-h) + var(--sat)); padding-bottom: calc(24px + var(--sab));
+.page { position: fixed; inset: 0; z-index: 40; background: var(--bg); }
+/* ページの中でスクロールする範囲：上の帯の下（バナーが出ていればその下）から */
+.page-scroll {
+  position: absolute; left: 0; right: 0; bottom: 0; top: calc(var(--header-h) + var(--sat) + var(--ad-top));
+  overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: calc(24px + var(--sab));
 }
+.page-frame { position: absolute; left: 0; right: 0; bottom: 0; top: calc(var(--header-h) + var(--sat)); width: 100%; height: calc(100% - var(--header-h) - var(--sat)); border: 0; background: var(--bg); }
 .page-bar { z-index: 41; padding-left: 4px; }
 .page-body { padding: 16px; max-width: 720px; margin: 0 auto; }
 .page-body h2 { font-size: 20px; margin: 24px 0 8px; }
