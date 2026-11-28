@@ -10,7 +10,8 @@
     "check:release": "node tools/app/check-release.mjs",
     "sync": "node tools/app/build-web.mjs && cap sync android",
     "serve": "node tools/app/serve.mjs",
-    "check:web": "node tools/app/web-check.mjs"
+    "check:web": "node tools/app/web-check.mjs",
+    "store:images": "node tools/app/store-images.mjs"
   },
   "dependencies": {
     "@capacitor-community/admob": "8.5.0",
