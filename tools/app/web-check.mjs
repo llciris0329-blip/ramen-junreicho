@@ -207,6 +207,10 @@ try {
   for (const t of ['味玉', '海苔', 'ライス']) await page.locator(`[data-topping="${t}"]`).click();
   await page.locator('#rec-price').fill('-500');
   check('価格に負の数を入れるとその場で知らせる', await page.locator('#rec-price-err').isVisible());
+  await page.locator('[data-save]').click();
+  await page.waitForTimeout(500);
+  const saveGap = await st(() => { const t = document.querySelector('#toast.show'); return Math.round(document.querySelector('.savebar').getBoundingClientRect().top - (t.offsetTop + t.offsetHeight)); });
+  check('お知らせは「保存する」の帯に重ならない', saveGap >= 0, `${saveGap}px`);
   await page.locator('#rec-price').fill('');
   await page.locator('#rec-price').pressSequentially('1e9');
   check('価格に大きすぎる数を入れてもその場で知らせる', await page.locator('#rec-price-err').isVisible());
@@ -220,7 +224,8 @@ try {
   check('記録の入力の押せるものが44px以上', editSmall.length === 0, JSON.stringify(editSmall));
   await shot('37-record-edit');
   await page.locator('[data-save]').click();
-  check('保存すると「保存しました」＋「見る」', (await toastText()).includes('保存しました') && await page.locator('#toast .toast-action').count() === 1);
+  const savedToast = await page.waitForFunction(() => { const t = document.querySelector('#toast.show'); return t && t.textContent.includes('保存しました') && t.textContent; }, null, { timeout: 5000 }).then(h => h.jsonValue()).catch(() => toastText());
+  check('保存すると「保存しました」＋「見る」', savedToast.includes('保存しました') && await page.locator('#toast .toast-action').count() === 1, savedToast);
   await page.locator('#records .rec-tile').first().waitFor();
   const saved = await st(() => window.__rj.state.records[0]);
   check('訪問時刻・トッピング・価格が保存される', saved.time === '12:34' && saved.toppings.join(',') === '味玉,海苔,ライス' && saved.price === 1050);
@@ -449,11 +454,15 @@ try {
   await st(() => { localStorage.removeItem('rj.omikuji'); localStorage.removeItem('rj.skins'); window.__rj.showTab('map'); });
   await page.locator('#omikuji-btn').click();
   await page.locator('#shop-sheet:not([hidden])').waitFor({ timeout: 5000 });
+  await page.locator('#toast.show').waitFor({ timeout: 5000 });
+  await page.waitForTimeout(300); // お知らせが出る動き（下から少し上がる）が終わってから測る
+  const toastPos = await st(() => { const t = document.querySelector('#toast'), sh = document.querySelector('#shop-sheet'); return { gap: Math.round(sh.getBoundingClientRect().top - (t.offsetTop + t.offsetHeight)) /* 出る動き（transform）を除いた位置 */, vh: innerHeight, bottom: t.style.bottom, tr: getComputedStyle(t).transform, text: t.textContent }; });
+  check('おみくじのお知らせは店カード（のボタン）に重ならない', toastPos.gap >= 0, JSON.stringify(toastPos));
   const om1 = await st(() => { const id = document.querySelector('#shop-sheet [data-action="toggle-want"]').dataset.id; const s = window.__rj.state.shopById.get(id); return { id, visited: !!s.visits, hidden: s.hidden, noname: s.noname }; });
   check('おみくじ：1回目は無料で、まだ行っていない店の店カードが出る', !om1.visited && !om1.hidden && !om1.noname && (await toastText()).includes('今日の一杯'));
   await shot('51-omikuji');
-  await page.locator('#shop-sheet [data-action="close-sheet"]').click();
-  await page.locator('#omikuji-btn').click();
+  check('おみくじの店カードの中に「別の店を引く」', await page.locator('#shop-sheet .omikuji-again [data-action="omikuji"]').count() === 1);
+  await page.locator('#shop-sheet .omikuji-again [data-action="omikuji"]').click();
   const omDlg = page.getByRole('dialog');
   check('おみくじ：引き直しは、何がもらえるかを見せてから選ぶ', (await omDlg.textContent()).includes('もう1回引けます'));
   await omDlg.getByRole('button', { name: 'もらう' }).click();

@@ -10,13 +10,37 @@ export const icon = (name, cls = '') => `<svg class="i${cls ? ` ${cls}` : ''}" a
 
 // ---------- お知らせ（トースト）：下のタブのすぐ上に出す ----------
 let toastTimer = null;
+// お知らせは、押せる部品（店カード・保存の帯・「記録する」ボタン・下から出るシート）に重ねない（1.0.7 全体の決まり）。
+// 画面の下に出ている部品のうち、いちばん上の端より上に出す
+const TOAST_AVOID = '#shop-sheet, .savebar, .fab, .bsheet';
+const TOAST_GAP = 8;
+let toastObserver = null;
+function placeToast(el) {
+  const vh = window.innerHeight;
+  let top = vh;
+  for (const e of document.querySelectorAll(TOAST_AVOID)) {
+    if (e.hidden || !e.offsetParent && getComputedStyle(e).position !== 'fixed') continue;
+    const r = e.getBoundingClientRect();
+    if (!r.width || !r.height || r.bottom < vh / 2 || r.top >= vh) continue; // 見えていない・画面の上の方のものは除く
+    top = Math.min(top, r.top);
+  }
+  // 下に避けるものが無ければ、CSS の位置（下のタブの上）のまま
+  el.style.bottom = top < vh ? `${Math.round(vh - top + TOAST_GAP)}px` : '';
+}
 export function toast(message, ms = 2500, { action, onAction } = {}) {
   const el = document.getElementById('toast');
   el.innerHTML = `${icon('circle-check')}<span class="toast-text">${esc(message)}</span>${action ? `<button type="button" class="toast-action">${esc(action)}</button>` : ''}`;
   if (action) el.querySelector('.toast-action').addEventListener('click', () => { el.classList.remove('show'); onAction && onAction(); });
+  placeToast(el);
   el.classList.add('show');
+  // 出している間に店カードなどの高さが変わったら（中身の読み込みなど）、置き直す
+  if (typeof ResizeObserver === 'function') {
+    if (toastObserver) toastObserver.disconnect();
+    toastObserver = new ResizeObserver(() => placeToast(el));
+    document.querySelectorAll(TOAST_AVOID).forEach(e => toastObserver.observe(e));
+  }
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+  toastTimer = setTimeout(() => { el.classList.remove('show'); if (toastObserver) { toastObserver.disconnect(); toastObserver = null; } }, ms);
 }
 
 // ---------- ジャンルのタグ ----------

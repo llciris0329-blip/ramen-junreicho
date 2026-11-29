@@ -235,7 +235,8 @@ function openShopCard(id) {
       <button type="button" class="btn btn-primary" data-action="record-shop" data-id="${esc(shop.id)}">${icon('plus')}記録する</button>
       <button type="button" class="btn btn-outline" data-action="route" data-id="${esc(shop.id)}">${icon('navigation')}ルート</button>
       <button type="button" class="btn btn-outline" data-action="shop-detail" data-id="${esc(shop.id)}">詳しく</button>
-    </div>`;
+    </div>
+    ${id === lastOmikujiId ? `<div class="omikuji-again"><button type="button" class="btn btn-text" data-action="omikuji">${icon('sparkles')}おみくじで別の店を引く</button></div>` : ''}`;
   sheet.hidden = false;
   if (mapView) mapView.setSelected(shop);
 }
@@ -508,7 +509,7 @@ async function openOmikuji() {
   if (currentTab !== 'map') showTab('map');
   if (mapView) mapView.flyTo(shop, Math.max(15, mapView.map.getZoom()));
   openShopCard(shop.id);
-  toast(`${note}おみくじ ${luck}：今日の一杯は「${shop.name}」`, note ? 6000 : 5000);
+  toast(`${note}おみくじ ${luck}：今日の一杯は「${shop.name}」`, note ? 5000 : 4000);
 }
 
 // ---------- 図鑑のきせかえ ----------

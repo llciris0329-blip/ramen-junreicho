@@ -442,15 +442,15 @@ html.map-dark .map-credit { background: rgba(26, 20, 18, .85); color: #D8CFC8; }
 .adfree-row { display: none; }
 html.banner-on .adfree-row { display: flex; justify-content: flex-end; padding: 0 16px 4px; max-width: 720px; margin: 0 auto; }
 .adfree-mini { min-height: 44px; padding: 0 12px; border: 0; background: transparent; color: var(--ink-sub); font-size: 14px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
-/* 図鑑のきせかえ：番付のカードの色（--sk1・--sk2）と、図鑑の差し色（--sk-accent） */
+/* 図鑑のきせかえ：番付のカードの色と、図鑑の杯数の色。カードの白い文字は、どの色の上でもコントラスト 4.5 以上（tools/test.mjs で確かめる） */
 .skin-row { display: flex; justify-content: flex-end; margin-top: 4px; }
-.rank-card.skin-kin { background: linear-gradient(135deg, #B8892B, #7A5A12); }
+.rank-card.skin-kin { background: linear-gradient(135deg, #8C6514, #5E430A); }
 .rank-card.skin-ai { background: linear-gradient(135deg, #2D4F7C, #1A2F4F); }
-.rank-card.skin-matcha { background: linear-gradient(135deg, #5E7D3A, #3B5222); }
-.rank-card.skin-sakura { background: linear-gradient(135deg, #C4677F, #8E3D55); }
+.rank-card.skin-matcha { background: linear-gradient(135deg, #4E6B2C, #3B5222); }
+.rank-card.skin-sakura { background: linear-gradient(135deg, #9A3F59, #7A2E44); }
 .rank-card.skin-sumi { background: linear-gradient(135deg, #3A3533, #161312); }
-.rank-card.skin-yuzu { background: linear-gradient(135deg, #C9932A, #8F5F10); }
-.rank-card .skin-title { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 6px; padding: 2px 10px; border-radius: var(--r-full); background: rgba(255,255,255,.18); font-size: 14px; font-weight: 800; }
+.rank-card.skin-yuzu { background: linear-gradient(135deg, #736A12, #4F4708); }
+.rank-card .skin-title { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 6px; padding: 2px 10px; border-radius: var(--r-full); background: rgba(0,0,0,.22); font-size: 14px; font-weight: 800; } /* 白い文字が読めるよう、地より暗くする */
 #zukan.skin-kin .genre-card:not(.locked) .gcount, #zukan.skin-yuzu .genre-card:not(.locked) .gcount { color: #9A6A0E; }
 #zukan.skin-ai .genre-card:not(.locked) .gcount { color: #2D4F7C; }
 #zukan.skin-matcha .genre-card:not(.locked) .gcount { color: #4E6B2C; }
@@ -466,12 +466,14 @@ html.banner-on .adfree-row { display: flex; justify-content: flex-end; padding: 
 .skin-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 12px; border-radius: var(--r-m); border: 1.5px solid var(--line); background: var(--surface); color: var(--ink); text-align: left; cursor: pointer; }
 .skin-item[aria-pressed="true"] { border-color: var(--brand-text); }
 .skin-item .swatch { flex: none; width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(135deg, #A8322A, #7E241E); }
-.skin-item.skin-kin .swatch { background: linear-gradient(135deg, #B8892B, #7A5A12); }
+.skin-item.skin-kin .swatch { background: linear-gradient(135deg, #8C6514, #5E430A); }
 .skin-item.skin-ai .swatch { background: linear-gradient(135deg, #2D4F7C, #1A2F4F); }
-.skin-item.skin-matcha .swatch { background: linear-gradient(135deg, #5E7D3A, #3B5222); }
-.skin-item.skin-sakura .swatch { background: linear-gradient(135deg, #C4677F, #8E3D55); }
+.skin-item.skin-matcha .swatch { background: linear-gradient(135deg, #4E6B2C, #3B5222); }
+.skin-item.skin-sakura .swatch { background: linear-gradient(135deg, #9A3F59, #7A2E44); }
 .skin-item.skin-sumi .swatch { background: linear-gradient(135deg, #3A3533, #161312); }
-.skin-item.skin-yuzu .swatch { background: linear-gradient(135deg, #C9932A, #8F5F10); }
+.skin-item.skin-yuzu .swatch { background: linear-gradient(135deg, #736A12, #4F4708); }
 .skin-item .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .skin-item .txt small { color: var(--ink-sub); font-size: 14px; }
 .skin-item .state { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 700; color: var(--brand-text); }
+/* おみくじで出した店カードの中の「別の店を引く」（カードがおみくじのボタンを覆うため、カードの中からも引き直せる） */
+.omikuji-again { display: flex; justify-content: center; margin-top: 4px; }

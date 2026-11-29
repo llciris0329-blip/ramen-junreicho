@@ -497,6 +497,25 @@ await test('リワード：きせかえは5〜8種類・広告で1つずつ開�
   const css = fs.readFileSync(path.join(ROOT, 'src/css/style.css'), 'utf8');
   for (const s of extra) assert.match(css, new RegExp(`\\.rank-card\\.skin-${s.key}`), s.key);
 });
+await test('きせかえ：番付カードの白い文字は、どの色（明るい側・暗い側）の上でもコントラスト4.5以上', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'src/css/style.css'), 'utf8');
+  const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const mix = (h, to, a) => `#${[1, 3, 5].map(i => Math.round(to * a + parseInt(h.slice(i, i + 2), 16) * (1 - a)).toString(16).padStart(2, '0')).join('')}`;
+  const cards = [...css.matchAll(/\.rank-card(?:\.skin-(\w+))? \{[^}]*linear-gradient\(135deg, (#[0-9A-Fa-f]{6}), (#[0-9A-Fa-f]{6})\)/g)];
+  const keys = cards.map(m => m[1] || 'default');
+  for (const s of rw.SKINS) assert.ok(keys.includes(s.key), `${s.key} の色が CSS にある`);
+  for (const [, key = 'default', c1, c2] of cards) for (const c of [c1, c2]) {
+    assert.ok(ratio('#FFFFFF', c) >= 4.5, `${key} ${c}：${ratio('#FFFFFF', c).toFixed(2)}`);
+    assert.ok(ratio(mix(c, 255, 0.9), c) >= 4.5, `${key} ${c}：薄めの文字（不透明度 .9）`);
+    assert.ok(ratio('#FFFFFF', mix(c, 0, 0.22)) >= 4.5, `${key} ${c}：称号の札`);
+  }
+});
+await test('お知らせ（トースト）は押せる部品に重ねない', () => {
+  const ui = fs.readFileSync(path.join(ROOT, 'src/js/ui.js'), 'utf8');
+  assert.match(ui, /const TOAST_AVOID = '#shop-sheet, \.savebar, \.fab, \.bsheet';/);
+  assert.match(ui, /placeToast\(el\);/);
+});
 await test('リワード：ごほうびは最後まで見たとき（onRewarded）だけ・用意できないときの知らせ', () => {
   const n = fs.readFileSync(path.join(ROOT, 'src/js/native.js'), 'utf8');
   assert.match(n, /'onRewardedVideoAdReward', \(\) => \{ rewarded = true; \}/);
