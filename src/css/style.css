@@ -113,19 +113,17 @@ main { position: fixed; top: calc(var(--header-h) + var(--sat)); bottom: calc(va
 .chip-scroll { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
 .chip-scroll::-webkit-scrollbar { display: none; }
 .chip-toggle {
-  flex: none; min-height: 36px; padding: 4px 12px; border-radius: 18px; cursor: pointer;
+  flex: none; min-height: 44px; padding: 4px 14px; border-radius: 22px; cursor: pointer;
   border: 2px solid var(--line); background: var(--chip-off); color: var(--text); font-size: 14px;
   display: inline-flex; align-items: center; gap: 6px;
 }
-/* 押せる範囲は 44px を確保（見た目は 36px） */
-.chip-toggle { position: relative; }
-.chip-toggle::after { content: ""; position: absolute; inset: -4px 0; }
+/* 押せるものは高さ 44px 以上（会社のデザインルール） */
 .chip-toggle[aria-pressed="true"] { border-color: var(--navy); background: var(--navy); color: #fff; }
 @media (prefers-color-scheme: dark) { .chip-toggle[aria-pressed="true"] { border-color: var(--orange); background: var(--orange); color: #222; } }
 .dot { width: 12px; height: 12px; border-radius: 6px; flex: none; border: 1px solid rgba(0,0,0,.25); }
 .dot.unknown { background: transparent !important; border: 2px dashed #9E9E9E; }
 .seg { display: inline-flex; border: 2px solid var(--line); border-radius: 22px; overflow: hidden; margin-top: 8px; }
-.seg button { min-height: 40px; padding: 4px 16px; border: 0; background: transparent; cursor: pointer; font-size: 14px; }
+.seg button { min-height: 44px; padding: 4px 16px; border: 0; background: transparent; cursor: pointer; font-size: 14px; }
 .seg button[aria-pressed="true"] { background: var(--navy); color: #fff; font-weight: 700; }
 @media (prefers-color-scheme: dark) { .seg button[aria-pressed="true"] { background: var(--orange); color: #222; } }
 .filter-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -248,8 +246,8 @@ textarea.input { min-height: 96px; resize: vertical; }
 .photo-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .photo-item { position: relative; width: 96px; height: 96px; }
 .photo-item img { width: 100%; height: 100%; object-fit: cover; border-radius: 8px; }
-.photo-item button { position: absolute; top: -8px; right: -8px; width: 32px; height: 32px; border-radius: 16px; border: 0; background: #000a; color: #fff; cursor: pointer; }
-.photo-item button::after { content: ""; position: absolute; inset: -6px; }
+.photo-item button { position: absolute; top: -14px; right: -14px; width: 44px; height: 44px; border: 0; padding: 0; background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.photo-item button .x { width: 30px; height: 30px; border-radius: 15px; background: #000b; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 18px; line-height: 1; }
 .pref-group { margin-bottom: 16px; }
 .pref-group .label { font-size: 14px; font-weight: 700; margin-bottom: 0; }
 .genre-pick { display: flex; flex-wrap: wrap; gap: 8px; }

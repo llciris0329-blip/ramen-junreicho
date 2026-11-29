@@ -120,6 +120,9 @@ try {
   await page.locator('[data-genre-pick="miso"]').click();
   await page.locator('#rec-menu').fill('特製味噌らーめん');
   await page.locator('#rec-memo').fill('<b>エスケープ確認</b> 野菜多め');
+  const small = await page.evaluate(() => [...document.querySelectorAll('.page[data-page="record-edit"] button, .page[data-page="record-edit"] input:not([type=file])')]
+    .filter(b => b.offsetParent).map(b => ({ t: (b.getAttribute('aria-label') || b.textContent).trim(), h: b.getBoundingClientRect().height })).filter(x => x.h < 44));
+  check('記録の入力の押せるもの（ジャンル・3段階・写真の×など）が高さ44px以上', small.length === 0, small.map(x => `${x.t}:${Math.round(x.h)}`).join(' '));
   await shot('07-record-edit');
   await page.locator('#rec-date').fill('2099-12-31');
   await page.locator('#rec-date').dispatchEvent('change');
@@ -148,6 +151,14 @@ try {
   await page.locator('#fab-record').click();
   await page.locator('.page[data-page="shop-pick"] [data-pick]').first().waitFor();
   await shot('09-shop-pick');
+  await page.locator('[data-mode="search"]').click();
+  await page.locator('[data-q]').fill('一蘭');
+  await page.waitForTimeout(300);
+  const pickSubs = await page.locator('.page[data-page="shop-pick"] .shop-row-sub').allTextContents();
+  check('店選びの検索も近い順で、都道府県と距離つき', pickSubs.length > 1 && pickSubs.every(t => /(都|道|府|県)・[\d.]+k?m/.test(t)), pickSubs.slice(0, 3).join(' / '));
+  const kms = pickSubs.map(t => { const m = t.match(/([\d.]+)(k?m)$/); return m ? parseFloat(m[1]) * (m[2] === 'km' ? 1000 : 1) : 0; });
+  check('店選びの検索結果は近い順', kms.every((v, i) => i === 0 || v >= kms[i - 1]));
+  await shot('09b-shop-pick-search');
   await page.locator('[data-mode="add"]').click();
   await page.locator('#add-name').fill('テスト中華そば');
   await page.locator('[data-genre-pick="shoyu"]').click();

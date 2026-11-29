@@ -164,14 +164,15 @@ export function openShopPick({ onPick } = {}) {
     if (onPick) onPick(id); else openRecordEdit({ shopId: id });
   };
   const rowHtml = (s, km) => `<li><button type="button" class="shop-row" data-pick="${esc(s.id)}"><div class="shop-row-main"><div class="shop-row-name">${esc(s.name)}</div>
-    <div class="shop-row-sub">${genreChip(s.genre)}${km != null ? `<span>${formatDistance(km)}</span>` : ''}</div></div></button></li>`;
+    <div class="shop-row-sub">${genreChip(s.genre)}<span>${esc([prefFullName(s.pref), km != null ? formatDistance(km) : ''].filter(Boolean).join('・'))}</span></div></div></button></li>`;
   const renderResults = () => {
     const box = page.body.querySelector('[data-results]');
     if (mode === 'near') {
       box.innerHTML = sortByDistance(state.shops, ctx.currentPos()).slice(0, 30).map(({ shop, km }) => rowHtml(shop, km)).join('');
     } else {
-      const hits = searchByName(state.shops, query, s => s.name, 40);
-      box.innerHTML = query ? (hits.length ? hits.map(s => rowHtml(s, distanceKm(ctx.currentPos(), s))).join('') : '<li class="empty">見つかりませんでした</li>') : '';
+      // 地図の検索と同じく、名前の合う店を近い順に（同じ名前のチェーン店が見分けられるよう、都道府県と距離を添える）
+      const hits = sortByDistance(searchByName(state.shops, query, s => s.name, 200), ctx.currentPos()).slice(0, 40);
+      box.innerHTML = query ? (hits.length ? hits.map(({ shop, km }) => rowHtml(shop, km)).join('') : '<li class="empty">見つかりませんでした</li>') : '';
     }
   };
   const render = () => {
@@ -288,7 +289,7 @@ export function openRecordEdit({ recordId, shopId } = {}) {
     : '<button type="button" class="btn btn-outline btn-block" data-pick-shop>お店を選ぶ</button>');
   const photosHtml = () => {
     const urls = draft.photos.map(photoUrl);
-    return `<div class="photo-row">${urls.map((u, i) => `<div class="photo-item"><img src="${u}" alt="写真${i + 1}"><button type="button" data-remove-photo="${i}" aria-label="写真${i + 1}を外す">×</button></div>`).join('')}</div>
+    return `<div class="photo-row">${urls.map((u, i) => `<div class="photo-item"><img src="${u}" alt="写真${i + 1}"><button type="button" data-remove-photo="${i}" aria-label="写真${i + 1}を外す"><span class="x" aria-hidden="true">×</span></button></div>`).join('')}</div>
       ${draft.photos.length < MAX_PHOTOS ? `<div class="btn-row"><button type="button" class="btn btn-outline" data-photo="camera">カメラで撮る</button>
         <button type="button" class="btn btn-outline" data-photo="library">写真から選ぶ</button></div>` : '<p class="muted" style="margin:0">写真は3枚までです</p>'}`;
   };
