@@ -4,7 +4,7 @@ import { PREFECTURES, prefFullName } from './prefectures.js';
 import { RANKS, rankFor, badgesFor } from './rank.js';
 import { TOKYO_STATION, formatDistance, distanceKm } from './geo.js';
 import { filterShops, sortByDistance, searchByName, activeFilterCount, DEFAULT_FILTER } from './filter.js';
-import { openStatus, OPEN_LABEL, todayHoursJa } from './hours.js';
+import { openStatus, OPEN_LABEL, todayHoursJa, closedAllDay } from './hours.js';
 import { bannerWanted } from './ads-policy.js';
 import { groupByMonth, groupByShop, calendarMonth, VIEW_MODES, VIEW_LABELS } from './recordviews.js';
 import { state, saveFilter, loadShopData, loadPlaces, reloadUserData, checkRemoteShops } from './state.js';
@@ -213,6 +213,8 @@ function showMapMessage(title = '地図の背景を読み込めませんでし�
 // 店の営業時間の行（営業中／準備中／営業時間不明）
 export function openLine(shop, { statusOnly = false } = {}) {
   const st = openStatus(shop.hours);
+  // 定休日は「本日定休」だけ（「準備中」と「今日 定休」を並べない。準備中は開店前・休憩中の意味に読めるため）
+  if (st === 'closed' && closedAllDay(shop.hours)) return '<span class="open-closed">本日定休</span>';
   if (statusOnly) return `<span class="open-${st}">${OPEN_LABEL[st]}</span>`;
   // 日本語で今日の営業時間を出す（読めない書き方は出さない。店の詳しい画面で OSM の文字を見られる）
   const hours = st !== 'unknown' ? esc(todayHoursJa(shop.hours) || '') : '';

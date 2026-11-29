@@ -7,8 +7,9 @@ import { GENRES } from './genres.js';
 
 export const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 export const STYLE_URL_DARK = 'https://tiles.openfreemap.org/styles/dark';
-// 地図を作るときの端末の明るさの設定で選ぶ（出典はどちらも同じ。index.html の .map-credit）
-const isDark = () => typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches;
+// 端末の明るさの設定で選ぶ。アプリを開いたまま設定を変えたときも切り替える（出典はどちらも同じ。index.html の .map-credit）
+const darkQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
+const isDark = () => !!(darkQuery && darkQuery.matches);
 const FONT = ['Noto Sans Bold']; // liberty スタイルの文字（クラスタの数字に使う。太字）
 
 // ジャンル → 色 の式
@@ -52,7 +53,9 @@ export function createMap(container, { center, zoom = 14, onShopClick, onError }
     pitchWithRotate: false, dragRotate: false, maxZoom: 18, minZoom: 4,
   });
   map.touchZoomRotate.disableRotation();
-  let pending = null, loaded = false, errorShown = false;
+  let loaded = false, errorShown = false;
+  // 店・選んだ店・現在地のデータ。地図のスタイルを切り替えると足した層が消えるので、覚えておいて足し直す
+  const data = { shops: null, selected: emptyFc(), me: emptyFc() };
 
   map.on('error', e => {
     // タイルの読み込み失敗（通信なし）などは1回だけ知らせる
@@ -62,21 +65,23 @@ export function createMap(container, { center, zoom = 14, onShopClick, onError }
   // 店の層は、スタイル（地図の設計図）が読めた時点で足す。背景の画像を全部読み終わる 'load' まで待つと、
   // 通信が遅いときに店がなかなか出ないため（成功の基準：起動して3秒以内に店が出る）
   const perf = { createdAt: performance.now(), styleAt: null, firstShopsAt: null };
-  map.once('style.load', () => {
-    perf.styleAt = performance.now();
+  // スタイルが読めるたびに（最初と、明暗を切り替えたとき）店の層を足す
+  map.on('style.load', () => {
+    if (perf.styleAt === null) perf.styleAt = performance.now();
     useJapaneseLabels(map);
-    map.addImage('visited-check', checkImage(), { pixelRatio: 2 });
-    map.addImage('want-mark', wantImage(), { pixelRatio: 2 });
-    for (const g of GENRES) map.addImage(`pin-${g.key}`, pinImage(g.key === 'unknown' ? '#6B5D54' : g.color), { pixelRatio: 2 });
+    const addImage = (id, img) => { if (!map.hasImage(id)) map.addImage(id, img(), { pixelRatio: 2 }); };
+    addImage('visited-check', checkImage);
+    addImage('want-mark', wantImage);
+    for (const g of GENRES) addImage(`pin-${g.key}`, () => pinImage(g.key === 'unknown' ? '#6B5D54' : g.color));
     // 丸（circle）と文字・印（symbol）で読み込み元を分ける。文字の層があると、その元の地図片は文字の形（フォント）が
     // 届くまで描けないため、同じ元にすると店の丸の表示がフォント待ちで遅れる
     const clusterOpts = { cluster: true, clusterMaxZoom: 13, clusterRadius: 48 };
-    map.addSource('shops', { type: 'geojson', data: pending || emptyFc(), ...clusterOpts });
-    map.addSource('shop-labels', { type: 'geojson', data: pending || emptyFc(), ...clusterOpts });
+    map.addSource('shops', { type: 'geojson', data: data.shops || emptyFc(), ...clusterOpts });
+    map.addSource('shop-labels', { type: 'geojson', data: data.shops || emptyFc(), ...clusterOpts });
     // 行った印（✓）：行った店だけの小さな元（まとめない）。数字の元と分けて文字の形を待たない。店の丸がまとまらなくなる拡大（14以上）でだけ出す
-    map.addSource('shop-marks', { type: 'geojson', data: marksOnly(pending || emptyFc()) });
-    map.addSource('selected', { type: 'geojson', data: emptyFc() });
-    map.addSource('me', { type: 'geojson', data: emptyFc() });
+    map.addSource('shop-marks', { type: 'geojson', data: marksOnly(data.shops || emptyFc()) });
+    map.addSource('selected', { type: 'geojson', data: data.selected });
+    map.addSource('me', { type: 'geojson', data: data.me });
     map.addLayer({
       // まとまりの丸と数字は、まとまりが無くなる拡大（14以上）では描かない（数字だけが少し残るのを防ぐ）
       id: 'clusters', type: 'circle', source: 'shops', filter: ['has', 'point_count'], maxzoom: clusterOpts.clusterMaxZoom + 1,
@@ -118,12 +123,24 @@ export function createMap(container, { center, zoom = 14, onShopClick, onError }
       paint: { 'circle-color': '#2F80ED', 'circle-radius': 7, 'circle-stroke-color': '#fff', 'circle-stroke-width': 2.5 },
     }, 'cluster-count');
     loaded = true;
+    if (perf.firstShopsAt) return;
     // 店の丸が初めて画面に描かれた時刻を覚える（起動の速さの確認用）
     const watch = () => {
       if (map.queryRenderedFeatures({ layers: ['shop-points', 'clusters'] }).length) { perf.firstShopsAt = performance.now(); map.off('render', watch); }
     };
     map.on('render', watch);
   });
+
+  // 端末の明るさの設定が変わったら、地図のスタイルも切り替える（店の層は style.load で足し直す）
+  let styleUrl = isDark() ? STYLE_URL_DARK : STYLE_URL;
+  const onScheme = () => {
+    const next = isDark() ? STYLE_URL_DARK : STYLE_URL;
+    if (next === styleUrl) return;
+    styleUrl = next;
+    loaded = false;
+    map.setStyle(next, { diff: false });
+  };
+  if (darkQuery) darkQuery.addEventListener('change', onScheme);
 
   map.on('click', 'clusters', async e => {
     const f = e.features[0];
@@ -144,20 +161,24 @@ export function createMap(container, { center, zoom = 14, onShopClick, onError }
     setShops(shops) {
       if (shops.length && !perf.shopsSetAt) perf.shopsSetAt = performance.now();
       const fc = { type: 'FeatureCollection', features: shops.map(s => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lon, s.lat] }, properties: { id: s.id, g: s.genre, v: s.visits > 0 ? 1 : 0, w: s.want ? 1 : 0 } })) };
-      if (loaded) { map.getSource('shops').setData(fc); map.getSource('shop-labels').setData(fc); map.getSource('shop-marks').setData(marksOnly(fc)); } else pending = fc;
+      data.shops = fc;
+      if (loaded) { map.getSource('shops').setData(fc); map.getSource('shop-labels').setData(fc); map.getSource('shop-marks').setData(marksOnly(fc)); }
     },
     // 選んだ店（店カードを出している店）をしずく形のピンで示す。null で消す
     setSelected(shop) {
       const fc = shop ? { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [shop.lon, shop.lat] }, properties: { g: shop.genre } }] } : emptyFc();
+      data.selected = fc;
       if (loaded) map.getSource('selected').setData(fc);
     },
     setMe(pos) {
       const fc = pos ? { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [pos.lon, pos.lat] }, properties: {} }] } : emptyFc();
-      if (loaded) map.getSource('me').setData(fc); else map.once('style.load', () => setTimeout(() => map.getSource('me').setData(fc)));
+      data.me = fc;
+      if (loaded) map.getSource('me').setData(fc); // 読み込み前なら style.load で data.me を使う
     },
     flyTo(pos, z) { map.flyTo({ center: [pos.lon, pos.lat], zoom: z ?? Math.max(map.getZoom(), 14), essential: true }); },
     center() { const c = map.getCenter(); return { lat: c.lat, lon: c.lng }; },
     resize() { map.resize(); },
+    styleUrl: () => styleUrl,
     perf,
   };
 }

@@ -140,3 +140,10 @@ export function todayHoursJa(text, now = new Date()) {
   const iv = week[(now.getDay() + 6) % 7];
   return `今日 ${iv.length ? iv.map(([a, b]) => (a === 0 && b === 24 * 60 ? '24時間' : `${hm(a)}〜${hm(b)}`)).join('、') : '定休'}`;
 }
+// 今日は定休日か（今日の営業の時間帯が無く、前の日の深夜営業の続きも終わっている）。読めなければ false
+export function closedAllDay(text, now = new Date()) {
+  const week = parsedCached(text);
+  if (!week) return false;
+  const day = (now.getDay() + 6) % 7;
+  return week[day].length === 0 && openStatus(text, now) === 'closed';
+}

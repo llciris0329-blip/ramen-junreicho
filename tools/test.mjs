@@ -15,7 +15,7 @@ import { TEST_ADS, PRODUCTION_ADS, adsFor, isTestAds } from '../src/ads-config.j
 import { parseBackup, makeBackup, sanitizeRecord } from '../src/js/backup.js';
 import { filterShops, sortByDistance, searchByName, normalizeText, activeFilterCount, DEFAULT_FILTER } from '../src/js/filter.js';
 import { validateShopsJson, isNewerData, normalizeGenres, normalizeSoup, REMOTE_SHOPS_URL } from '../src/js/shopdata.js';
-import { openStatus, parseOpeningHours, formatHoursJa, todayHoursJa } from '../src/js/hours.js';
+import { openStatus, parseOpeningHours, formatHoursJa, todayHoursJa, closedAllDay } from '../src/js/hours.js';
 import { readExifDateTime } from '../src/js/exif.js';
 import { groupByMonth, groupByShop, calendarMonth, VIEW_MODES } from '../src/js/recordviews.js';
 import { TOPPINGS, sanitizePrice } from '../src/js/toppings.js';
@@ -98,6 +98,13 @@ await test('ジャンル判定（1.0.4）：主なチェーン・ご当地ラー
   assert.equal(g('汁なし担々麺 X'), 'tantan', '「汁なし」（その他・弱い）より担々を使う');
   assert.equal(g('油そば 中華そば X'), 'unknown', '弱い言葉どうしで違うジャンル → 未判定');
   assert.equal(g('Afuri'), 'shio', 'ローマ字は大文字・小文字を区別しない');
+  // QA7 低2：チェーン名のすぐあとに別の店名が続くときは、そのチェーンにしない（chainNotFollowedBy）
+  assert.equal(g('らあめん花月園'), 'unknown');
+  assert.equal(g('らあめん花月嵐 笹塚店'), 'tonkotsu');
+  assert.equal(g('らあめん花月'), 'tonkotsu');
+  assert.equal(g('丸源商店'), 'unknown');
+  assert.equal(g('丸源ラーメン 今治店'), 'shoyu');
+  assert.equal(g('横濱家系ラーメン 勝鬨家'), 'iekei', '「横濱家」ではなく「家系」で当たる');
   assert.equal(g('X', { 'name:en': 'Tonkotsu Ramen X' }), 'tonkotsu', 'name:en も見る');
 });
 await test('店名：ローマ字だけの name より name:ja を使う・名前が無ければ name:en', () => {
@@ -393,6 +400,12 @@ await test('営業時間（1.0.4）：「,」でつないだ足し算の決ま�
   assert.equal(formatHoursJa('PH off'), null, '読めない書き方は null（OSM の文字をそのまま出す）');
   assert.equal(todayHoursJa(t, at(0, 9)), '今日 11:30〜14:30、18:00〜21:00');
   assert.equal(todayHoursJa(t, at(6, 9)), '今日 定休');
+  // QA7 低1：定休日は「本日定休」の1つだけにするための判定
+  assert.equal(closedAllDay('11:00-22:00; Su off', at(6, 12)), true, '日曜は定休');
+  assert.equal(closedAllDay('11:00-22:00; Su off', at(0, 9)), false, '月曜の開店前は定休ではない（準備中）');
+  assert.equal(closedAllDay('Mo-Sa 18:00-02:00', at(6, 1)), false, '日曜1時は土曜の深夜営業の続き（営業中）');
+  assert.equal(closedAllDay('Mo-Sa 18:00-02:00', at(6, 12)), true);
+  assert.equal(closedAllDay('PH off', at(6, 12)), false, '読めない書き方は定休にしない');
 });
 await test('画面のコードに決まった見た目の style="" を書かない（ジャンル色など値で変わるものだけ）', () => {
   const files = ['src/index.html', ...fs.readdirSync(path.join(ROOT, 'src/js')).filter(f => f.endsWith('.js')).map(f => `src/js/${f}`), ...fs.readdirSync(path.join(ROOT, 'src/js/pages')).filter(f => f.endsWith('.js') && !f.startsWith('._')).map(f => `src/js/pages/${f}`)];

@@ -120,6 +120,8 @@ try {
   check('店カードの営業時間は日本語（「今日 11:00〜」など）', !/営業中|準備中/.test(cardMeta) || /今日 (\d|定休|24時間)/.test(cardMeta), cardMeta.trim());
   const wantAlign = await st(() => { const b = document.querySelector('#shop-sheet .want-btn').getBoundingClientRect(), n = document.querySelector('#shop-sheet .shop-name'), r = n.getBoundingClientRect(), cs = getComputedStyle(n); return Math.round(Math.abs((b.top + b.height / 2) - (r.top + parseFloat(cs.paddingTop) + parseFloat(cs.lineHeight) / 2))); });
   check('しおりのボタンと店名の1行目の高さがそろう', wantAlign <= 3, `${wantAlign}px ずれ`);
+  const closedLine = await st(async () => { const days = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']; const { openLine } = await import('./js/app.js'); return openLine({ hours: `00:00-24:00; ${days[new Date().getDay()]} off` }); });
+  check('定休日の店カードは「本日定休」だけ（「準備中」「今日 定休」を並べない）', closedLine.includes('本日定休') && !closedLine.includes('準備中') && !closedLine.includes('今日'), closedLine);
   check('名前のない店は地図・リストに出さない', await st(() => !window.__rj.state.shops.some(s => s.noname && !s.visits && !s.want)));
   const cardSmall = await smallTargets(page, '#shop-sheet');
   check('店カードの押せるものが44px以上', cardSmall.length === 0, JSON.stringify(cardSmall));
@@ -388,6 +390,12 @@ try {
   check('ダークモードの地図は OpenFreeMap の dark スタイル（出典はそのまま）', await st(() => performance.getEntriesByType('resource').some(e => e.name.endsWith('/styles/dark'))) && (await page.locator('.map-credit').textContent()).includes('OpenStreetMap'));
   await page.waitForTimeout(1500);
   await shot('49-map-dark');
+  check('ダークモードの地図の出典の帯は暗い色', await st(() => { const c = getComputedStyle(document.querySelector('.map-credit')).backgroundColor.match(/\d+/g).map(Number); return c[0] + c[1] + c[2] < 200; }));
+  // アプリを開いたまま明るさの設定を変えると、地図のスタイルも切り替わり、店の層も足し直される
+  await page.emulateMedia({ colorScheme: 'light' });
+  const switched = await page.waitForFunction(() => { const v = window.__rj.mapView(); return v.styleUrl().endsWith('/styles/liberty') && v.map.isStyleLoaded() && !!v.map.getLayer('shop-points') && v.map.querySourceFeatures('shops').length > 0; }, null, { timeout: 20000 }).then(() => true).catch(() => false);
+  check('開いたまま明るさの設定を変えると地図のスタイルも切り替わる（店の層も残る）', switched);
+  await page.emulateMedia({ colorScheme: 'dark' });
   await page.emulateMedia({ colorScheme: 'light' });
 
   // 16. 店のデータの最新版・起動の速さ・現在地を断る
