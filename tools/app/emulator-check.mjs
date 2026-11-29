@@ -269,7 +269,9 @@ try {
     await waitFor("document.querySelector('.page[data-page=\"record-edit\"]')", 10000);
     await js("document.querySelector('#rec-menu').value = 'カメラの確認'; document.querySelector('#rec-menu').dispatchEvent(new Event('input', { bubbles: true })); true");
     await sleep(1500);
-    await click('[data-photo="camera"]');
+    await click('[data-add-photo]');
+    await waitFor("document.querySelector('.bsheet [data-value=\"camera\"]')", 10000);
+    await click('.bsheet [data-value="camera"]');
     await sleep(8000);
     shot('camera-app');
     let shutter = null;

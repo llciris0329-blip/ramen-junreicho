@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>v2 記録の入力</title>
+<link rel="stylesheet" href="v2.css">
+<style>
+.body { flex: 1; overflow: hidden; padding: 0 16px; }
+.label { font-size: 16px; font-weight: 800; margin: 20px 0 8px; display: flex; align-items: baseline; gap: 8px; }
+.label small { font-size: 14px; font-weight: 500; color: var(--ink-sub); }
+.photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.photos > div { aspect-ratio: 1; border-radius: var(--r-m); position: relative; }
+.photos .rm { position: absolute; top: 4px; right: 4px; width: 32px; height: 32px; border-radius: 50%; background: rgba(0,0,0,.6); color: #fff; display: grid; place-items: center; }
+.photos .add { border: 2px dashed #CDBFB1; background: var(--surface); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--brand); font-size: 14px; font-weight: 700; }
+.photos .empty { border: 2px dashed var(--line); background: transparent; }
+.note { display: flex; gap: 6px; font-size: 14px; color: var(--ink-sub); margin-top: 8px; line-height: 1.5; }
+.row { min-height: 60px; background: var(--surface); border: 1.5px solid var(--line); border-radius: var(--r-m); display: flex; align-items: center; gap: 12px; padding: 8px 4px 8px 14px; }
+.row .t { flex: 1; min-width: 0; }
+.row .t b { display: block; font-size: 16px; }
+.row .t span { font-size: 14px; color: var(--ink-sub); }
+.row svg { color: var(--ink-sub); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.stars { display: flex; gap: 4px; margin-left: -6px; }
+.stars span { width: 48px; height: 48px; display: grid; place-items: center; }
+.stars svg { width: 36px; height: 36px; }
+.stars .on { color: var(--accent); }
+.stars .off { color: #DDD3C8; }
+.pref { margin-bottom: 12px; }
+.pref p { font-size: 15px; font-weight: 700; margin-bottom: 6px; }
+.seg3 { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--surface-2); border-radius: var(--r-m); padding: 3px; }
+.seg3 span { height: 44px; border-radius: 9px; display: grid; place-items: center; font-size: 16px; font-weight: 600; color: var(--ink); }
+.seg3 span.on { background: var(--brand-strong); color: #fff; }
+.savebar { flex: none; background: var(--surface); border-top: 1px solid var(--line); padding: 10px 16px 14px; box-shadow: 0 -4px 12px rgba(60,30,20,.06); }
+.savebar .btn { width: 100%; height: 52px; font-size: 17px; }
+</style></head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+<!-- 線のアイコン（24×24、線の太さ2、角は丸）。実装では Lucide（ISC ライセンス）の同名アイコンを使う想定 -->
+<symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4 3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+<symbol id="i-bowl" viewBox="0 0 24 24"><path d="M3 11h18a9 9 0 0 1-18 0z"/><path d="M9 20.5h6"/><path d="M14 8 21 3M11 8l8-6"/></symbol>
+<symbol id="i-award" viewBox="0 0 24 24"><circle cx="12" cy="9" r="6"/><path d="M8.6 13.9 7 22l5-3 5 3-1.6-8.1"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></symbol>
+<symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
+<symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+<symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></symbol>
+<symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5 10 17.5 19.5 7"/></symbol>
+<symbol id="i-route" viewBox="0 0 24 24"><path d="M3 11 21 3l-8 18-2-8z"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></symbol>
+<symbol id="i-store" viewBox="0 0 24 24"><path d="M3 9 4.5 4h15L21 9"/><path d="M3 9h18v1.5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M5 13v7h14v-7"/></symbol>
+<symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+<symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/></symbol>
+<symbol id="i-rows" viewBox="0 0 24 24"><rect x="3" y="4" width="6" height="6" rx="1.5"/><rect x="3" y="14" width="6" height="6" rx="1.5"/><path d="M12 6h9M12 9h6M12 16h9M12 19h6"/></symbol>
+<symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18.5h2"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+<symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 22a7 7 0 0 0 7-7c0-4-3-6-4-9-1.5 2-2 3.5-2 5-1.5-1-2.5-3-2.5-5C7 8 5 11.5 5 15a7 7 0 0 0 7 7z"/></symbol>
+<symbol id="i-medal" viewBox="0 0 24 24"><circle cx="12" cy="14" r="6"/><path d="M8.5 9.2 6 3h4l2 4 2-4h4l-2.5 6.2"/><path d="m12 11.5.9 1.8 2 .3-1.4 1.4.3 2-1.8-1-1.8 1 .3-2-1.4-1.4 2-.3z"/></symbol>
+<symbol id="i-jp" viewBox="0 0 24 24"><path d="M17 3h3v4h-2v2h-2V6h1zM13 9h3v3h-2l-1 2h-3v-2h3zM6 14h4v3H8l-1 2H4v-3h2z"/></symbol>
+</svg>
+
+<div class="app">
+  <header class="page-bar">
+    <button class="icon-btn" aria-label="やめる"><svg class="i"><use href="#i-x"/></svg></button>
+    <h1>一杯を記録</h1>
+  </header>
+
+  <div class="body">
+    <div class="label">写真 <small>3枚まで・1枚目が表紙になります</small></div>
+    <div class="photos">
+      <div class="photo"><div class="bowl"></div><div class="soup iekei"></div><div class="cha"></div><div class="spin"></div><div class="nori"></div>
+        <span class="rm" aria-label="この写真を外す"><svg class="i s18"><use href="#i-x"/></svg></span></div>
+      <div class="add"><svg class="i" style="width:28px;height:28px"><use href="#i-camera"/></svg>写真を足す</div>
+      <div class="empty"></div>
+    </div>
+    <div class="note"><svg class="i s18"><use href="#i-phone"/></svg>写真はこのアプリの中だけに保存されます（端末の写真アプリには増えません）</div>
+
+    <div class="label">お店</div>
+    <div class="row">
+      <svg class="i"><use href="#i-store"/></svg>
+      <div class="t"><b>らーめん 朱乃屋 渋谷店</b><span>東京都・家系（目安）</span></div>
+      <button class="btn btn-text">変える</button>
+    </div>
+
+    <div class="label">日付</div>
+    <div class="row">
+      <svg class="i"><use href="#i-calendar"/></svg>
+      <div class="t"><b>2026年11月29日（日）・今日</b></div>
+      <svg class="i" style="margin-right:10px"><use href="#i-chev"/></svg>
+    </div>
+
+    <div class="label">ジャンル <small>お店の目安から選んであります</small></div>
+    <div class="chips">
+      <span class="chip on"><span class="dot g-iekei" style="box-shadow:0 0 0 2px #fff"></span>家系</span>
+      <span class="chip"><span class="dot g-shoyu"></span>醤油</span>
+      <span class="chip">ほかのジャンル<svg class="i s18"><use href="#i-down"/></svg></span>
+    </div>
+
+    <div class="label">評価</div>
+    <div class="stars">
+      <span class="on"><svg class="i fill"><use href="#i-star"/></svg></span><span class="on"><svg class="i fill"><use href="#i-star"/></svg></span><span class="on"><svg class="i fill"><use href="#i-star"/></svg></span><span class="on"><svg class="i fill"><use href="#i-star"/></svg></span><span class="off"><svg class="i fill"><use href="#i-star"/></svg></span>
+    </div>
+
+    <div class="label">好み</div>
+    <div class="pref"><p>麺の硬さ</p><div class="seg3"><span>やわらかめ</span><span>普通</span><span class="on">かため</span></div></div>
+  </div>
+
+  <div class="savebar"><button class="btn btn-primary"><svg class="i s20"><use href="#i-check"/></svg>保存する</button></div>
+</div>
+</body></html>

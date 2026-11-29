@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>v2 地図（店カードを開いたところ）</title>
+<link rel="stylesheet" href="v2.css">
+<style>
+.search-row { flex: none; display: flex; gap: 8px; padding: 14px 16px 8px; }
+.search { flex: 1; height: 48px; border-radius: var(--r-m); background: var(--surface); border: 1.5px solid var(--line); display: flex; align-items: center; gap: 8px; padding: 0 14px; color: var(--ink-sub); font-size: 16px; box-shadow: var(--shadow-1); }
+.filter-btn { width: 48px; height: 48px; border-radius: var(--r-m); background: var(--surface); border: 1.5px solid var(--line); display: grid; place-items: center; position: relative; box-shadow: var(--shadow-1); }
+.filter-btn .badge { position: absolute; top: -6px; right: -6px; min-width: 22px; height: 22px; border-radius: 11px; background: var(--brand); color: #fff; font-size: 13px; font-weight: 700; display: grid; place-items: center; border: 2px solid var(--bg); }
+.chips { flex: none; display: flex; gap: 8px; padding: 0 16px 12px; overflow: hidden; }
+.mapwrap { flex: 1; position: relative; overflow: hidden; }
+.mapwrap > svg.map { position: absolute; inset: 0; width: 100%; height: 100%; }
+.count { position: absolute; top: 12px; left: 16px; height: 36px; padding: 0 14px; border-radius: var(--r-full); background: var(--surface); box-shadow: var(--shadow-2); font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+.count b { color: var(--brand); }
+.fab-loc { position: absolute; right: 16px; bottom: 300px; width: 52px; height: 52px; border-radius: 50%; background: var(--surface); box-shadow: var(--shadow-2); display: grid; place-items: center; color: var(--ink); }
+.credit { position: absolute; right: 0; bottom: 268px; font-size: 11px; color: #555; background: rgba(255,255,255,.75); padding: 1px 6px; border-radius: 6px 0 0 0; }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--surface); border-radius: var(--r-l) var(--r-l) 0 0; box-shadow: 0 -6px 24px rgba(60,30,20,.18); padding: 8px 16px 16px; }
+.handle { width: 40px; height: 4px; border-radius: 2px; background: #D6CCC1; margin: 0 auto 10px; }
+.sheet-top { display: flex; align-items: flex-start; gap: 8px; }
+.sheet h2 { font-size: 20px; line-height: 1.4; font-weight: 800; flex: 1; }
+.close { width: 44px; height: 44px; margin: -6px -8px 0 0; border-radius: 50%; display: grid; place-items: center; color: var(--ink-sub); }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+.meyasu { font-size: 14px; color: var(--ink-sub); }
+.meta { display: flex; gap: 14px; margin-top: 10px; font-size: 15px; color: var(--ink-sub); }
+.meta span { display: inline-flex; align-items: center; gap: 4px; }
+.visited { margin-top: 8px; display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 700; color: var(--accent-text); }
+.visited .ck { width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; }
+.actions { display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 8px; margin-top: 14px; }
+</style></head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+<!-- 線のアイコン（24×24、線の太さ2、角は丸）。実装では Lucide（ISC ライセンス）の同名アイコンを使う想定 -->
+<symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4 3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+<symbol id="i-bowl" viewBox="0 0 24 24"><path d="M3 11h18a9 9 0 0 1-18 0z"/><path d="M9 20.5h6"/><path d="M14 8 21 3M11 8l8-6"/></symbol>
+<symbol id="i-award" viewBox="0 0 24 24"><circle cx="12" cy="9" r="6"/><path d="M8.6 13.9 7 22l5-3 5 3-1.6-8.1"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></symbol>
+<symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
+<symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+<symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></symbol>
+<symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5 10 17.5 19.5 7"/></symbol>
+<symbol id="i-route" viewBox="0 0 24 24"><path d="M3 11 21 3l-8 18-2-8z"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></symbol>
+<symbol id="i-store" viewBox="0 0 24 24"><path d="M3 9 4.5 4h15L21 9"/><path d="M3 9h18v1.5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M5 13v7h14v-7"/></symbol>
+<symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+<symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/></symbol>
+<symbol id="i-rows" viewBox="0 0 24 24"><rect x="3" y="4" width="6" height="6" rx="1.5"/><rect x="3" y="14" width="6" height="6" rx="1.5"/><path d="M12 6h9M12 9h6M12 16h9M12 19h6"/></symbol>
+<symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18.5h2"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+<symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 22a7 7 0 0 0 7-7c0-4-3-6-4-9-1.5 2-2 3.5-2 5-1.5-1-2.5-3-2.5-5C7 8 5 11.5 5 15a7 7 0 0 0 7 7z"/></symbol>
+<symbol id="i-medal" viewBox="0 0 24 24"><circle cx="12" cy="14" r="6"/><path d="M8.5 9.2 6 3h4l2 4 2-4h4l-2.5 6.2"/><path d="m12 11.5.9 1.8 2 .3-1.4 1.4.3 2-1.8-1-1.8 1 .3-2-1.4-1.4 2-.3z"/></symbol>
+<symbol id="i-jp" viewBox="0 0 24 24"><path d="M17 3h3v4h-2v2h-2V6h1zM13 9h3v3h-2l-1 2h-3v-2h3zM6 14h4v3H8l-1 2H4v-3h2z"/></symbol>
+</svg>
+
+<div class="app">
+  <header class="appbar">
+    <h1><span class="mark"><svg class="i s20"><use href="#i-bowl"/></svg></span>らーめん巡礼帖</h1>
+    <button class="icon-btn" aria-label="設定"><svg class="i"><use href="#i-settings"/></svg></button>
+  </header>
+
+  <div class="search-row">
+    <div class="search"><svg class="i s20"><use href="#i-search"/></svg>店名・地名・駅名で探す</div>
+    <button class="filter-btn" aria-label="絞り込み"><svg class="i"><use href="#i-sliders"/></svg><span class="badge">1</span></button>
+  </div>
+  <div class="chips">
+    <span class="chip on">すべて</span>
+    <span class="chip"><span class="dot g-iekei"></span>家系</span>
+    <span class="chip"><span class="dot g-shoyu"></span>醤油</span>
+    <span class="chip"><span class="dot g-miso"></span>味噌</span>
+    <span class="chip"><span class="dot g-shio"></span>塩</span>
+  </div>
+
+  <div class="mapwrap">
+    <svg class="map" viewBox="0 0 375 568" preserveAspectRatio="xMidYMid slice">
+      <rect width="375" height="568" fill="#F2EDE4"/>
+      <!-- 公園・川 -->
+      <path d="M-10 40 L120 20 L150 120 L60 170 L-10 150Z" fill="#D9E7C9"/>
+      <path d="M260 -10 C250 120 300 200 290 330 C285 420 320 500 330 580 L350 580 C340 500 305 420 310 330 C320 200 270 120 280 -10Z" fill="#C9DEEA"/>
+      <!-- 区画 -->
+      <g fill="#E9E2D7">
+        <rect x="170" y="40" width="70" height="60" rx="4"/><rect x="170" y="120" width="70" height="80" rx="4"/>
+        <rect x="20" y="200" width="90" height="70" rx="4"/><rect x="130" y="220" width="100" height="60" rx="4"/>
+        <rect x="20" y="300" width="70" height="90" rx="4"/><rect x="110" y="300" width="120" height="70" rx="4"/>
+        <rect x="320" y="60" width="70" height="90" rx="4"/><rect x="330" y="200" width="60" height="100" rx="4"/>
+      </g>
+      <!-- 道 -->
+      <g stroke="#fff" stroke-width="7" fill="none" stroke-linecap="round">
+        <path d="M-10 190 L400 170"/><path d="M155 -10 L150 600"/><path d="M-10 290 L250 290 L400 330"/>
+        <path d="M250 -10 L245 600"/><path d="M60 170 L100 600"/>
+      </g>
+      <g stroke="#F3D493" stroke-width="10" fill="none" stroke-linecap="round">
+        <path d="M-10 110 C120 120 220 90 400 120"/><path d="M200 -10 C205 150 190 300 210 600"/>
+      </g>
+      <g font-size="12" fill="#7A6E64" font-family="system-ui">
+        <text x="20" y="100">代々木公園</text><text x="214" y="262">渋谷駅</text><text x="268" y="190">渋谷川</text>
+      </g>
+      <!-- クラスタ -->
+      <g font-family="system-ui" font-weight="700" font-size="13" text-anchor="middle">
+        <circle cx="70" cy="110" r="18" fill="#A8322A" fill-opacity=".9" stroke="#fff" stroke-width="3"/><text x="70" y="115" fill="#fff">12</text>
+        <circle cx="330" cy="420" r="15" fill="#A8322A" fill-opacity=".9" stroke="#fff" stroke-width="3"/><text x="330" y="425" fill="#fff">5</text>
+      </g>
+      <!-- 店（ジャンル色の丸。白いふち） -->
+      <g stroke="#fff" stroke-width="2.5">
+        <circle cx="120" cy="150" r="8" fill="#6B3E26"/><circle cx="185" cy="210" r="8" fill="#C98B2B"/>
+        <circle cx="95" cy="240" r="8" fill="#444"/><circle cx="230" cy="150" r="8" fill="#8FA9B8"/>
+        <circle cx="60" cy="330" r="8" fill="#2E7D6B"/><circle cx="175" cy="330" r="8" fill="#C0392B"/>
+        <circle cx="300" cy="240" r="8" fill="#D9C8A9"/><circle cx="120" cy="80" r="8" fill="#5D6D7E"/>
+        <circle cx="35" cy="250" r="7" fill="#fff" stroke="#9A8F86" stroke-width="2" stroke-dasharray="3 2"/>
+        <circle cx="270" cy="70" r="7" fill="#fff" stroke="#9A8F86" stroke-width="2" stroke-dasharray="3 2"/>
+      </g>
+      <!-- 行った店：橙のふち＋✓ -->
+      <g><circle cx="140" cy="200" r="10" fill="#E8C35A" stroke="#E8862A" stroke-width="3.5"/>
+        <circle cx="149" cy="191" r="6.5" fill="#E8862A" stroke="#fff" stroke-width="1.5"/><path d="M146 191.2l2 2 3.6-3.8" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round"/></g>
+      <!-- 選んだ店（大きいピン） -->
+      <g transform="translate(205 236)">
+        <path d="M0 0 C-14 -16 -16 -22 -16 -28 a16 16 0 0 1 32 0 c0 6 -2 12 -16 28z" fill="#8B4513" stroke="#fff" stroke-width="3"/>
+        <circle cx="0" cy="-28" r="6" fill="#fff"/>
+      </g>
+      <!-- 現在地 -->
+      <circle cx="160" cy="275" r="20" fill="#2F7BEA" fill-opacity=".15"/><circle cx="160" cy="275" r="7.5" fill="#2F7BEA" stroke="#fff" stroke-width="3"/>
+    </svg>
+
+    <div class="count"><svg class="i s18"><use href="#i-store"/></svg><b>8,998</b> 店 ・ まだ行ってない店</div>
+    <div class="credit">© OpenFreeMap © OpenMapTiles © OpenStreetMap contributors</div>
+    <button class="fab-loc" aria-label="現在地へ"><svg class="i"><use href="#i-locate"/></svg></button>
+
+    <section class="sheet" aria-label="店カード">
+      <div class="handle"></div>
+      <div class="sheet-top">
+        <h2>らーめん 朱乃屋 渋谷店</h2>
+        <span class="close" aria-label="閉じる"><svg class="i"><use href="#i-x"/></svg></span>
+      </div>
+      <div class="tags">
+        <span class="tag g-iekei">家系</span><span class="tag g-shoyu">醤油</span>
+        <span class="meyasu">目安</span>
+        <span class="tag outline">店炊き</span>
+      </div>
+      <div class="meta">
+        <span><svg class="i s18"><use href="#i-pin"/></svg>東京都・180m</span>
+        <span><svg class="i s18"><use href="#i-clock"/></svg>11:00–23:00</span>
+      </div>
+      <div class="visited"><span class="ck"><svg class="i s18" style="width:14px;height:14px;stroke-width:3"><use href="#i-check"/></svg></span>2回行った（最後 11月3日）</div>
+      <div class="actions">
+        <button class="btn btn-primary"><svg class="i s20"><use href="#i-plus"/></svg>記録する</button>
+        <button class="btn btn-outline"><svg class="i s20"><use href="#i-route"/></svg>ルート</button>
+        <button class="btn btn-outline">詳しく</button>
+      </div>
+    </section>
+  </div>
+
+  <nav class="tabs">
+    <div class="tab on"><span class="pill"><svg class="i"><use href="#i-map"/></svg></span>地図</div>
+    <div class="tab"><span class="pill"><svg class="i"><use href="#i-list"/></svg></span>リスト</div>
+    <div class="tab"><span class="pill"><svg class="i"><use href="#i-bowl"/></svg></span>記録</div>
+    <div class="tab"><span class="pill"><svg class="i"><use href="#i-award"/></svg></span>図鑑</div>
+  </nav>
+</div>
+</body></html>

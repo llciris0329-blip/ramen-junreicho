@@ -1,17 +1,36 @@
 // 店の絞り込み（地図とリストで共通）と検索
 import { distanceKm } from './geo.js';
+import { openStatus } from './hours.js';
 
-// filter：{ genres: ジャンルキーの配列（空ならすべて）, visit: 'all' | 'todo'（まだ） | 'done'（行った） }
-export function filterShops(shops, filter, visits) {
-  const genres = new Set(filter.genres || []);
+// 絞り込みの初期値。genres：選んだジャンル（空ならすべて）／visit：'all'｜'todo'（まだ）｜'done'（行った）／
+// want：「行きたい」の店だけ／openNow：営業中の店だけ（includeUnknownHours：営業時間が分からない店も出す）／
+// showUnknown：ジャンルで絞っていないときに未判定の店も出す／showHidden：非表示にした店も出す
+export const DEFAULT_FILTER = { genres: [], visit: 'all', want: false, openNow: false, includeUnknownHours: false, showUnknown: true, showHidden: false };
+
+// shops：[{ id, genre, genres, hours, want }]。visits：店ID → 行った回数
+export function filterShops(shops, filter, visits, { now = new Date() } = {}) {
+  const f = { ...DEFAULT_FILTER, ...filter };
+  const genres = new Set(f.genres || []);
   return shops.filter(s => {
+    const gs = s.genres || [s.genre];
     // 店のジャンルは複数のことがある（自分で付けたとき）。どれか1つが合えば表示する
-    if (genres.size && !(s.genres || [s.genre]).some(g => genres.has(g))) return false;
+    if (genres.size) { if (!gs.some(g => genres.has(g))) return false; }
+    else if (!f.showUnknown && gs.length === 1 && gs[0] === 'unknown') return false;
     const n = visits[s.id] || 0;
-    if (filter.visit === 'todo' && n > 0) return false;
-    if (filter.visit === 'done' && n === 0) return false;
+    if (f.visit === 'todo' && n > 0) return false;
+    if (f.visit === 'done' && n === 0) return false;
+    if (f.want && !s.want) return false;
+    if (f.openNow) {
+      const st = openStatus(s.hours, now);
+      if (st === 'closed' || (st === 'unknown' && !f.includeUnknownHours)) return false;
+    }
     return true;
   });
+}
+// 絞り込みシートで変えている項目の数（絞り込みボタンの右上の数）
+export function activeFilterCount(filter) {
+  const f = { ...DEFAULT_FILTER, ...filter };
+  return (f.visit !== 'all') + f.want + f.openNow + f.showHidden + !f.showUnknown;
 }
 
 // 近い順に並べる（origin：{lat, lon}）。距離 km を付けて返す

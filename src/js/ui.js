@@ -1,48 +1,65 @@
-// 画面の小さな部品：文字のエスケープ・お知らせ（トースト）・確認ダイアログ・ジャンルの丸ラベル
+// 画面の小さな部品：文字のエスケープ・アイコン・お知らせ（トースト）・確認ダイアログ・下から出るシート・ジャンルのタグ
 import { genreColor, genreLabel, genreTextColor } from './genres.js';
 import { SOUP_STYLES } from './shopdata.js';
 
 // ユーザーの入力や店名などは、必ずこれを通してから画面に入れる
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+// 線のアイコン（Lucide。src/assets/icons.svg）。絵文字は使わない
+export const icon = (name, cls = '') => `<svg class="i${cls ? ` ${cls}` : ''}" aria-hidden="true" focusable="false"><use href="assets/icons.svg#${name}"/></svg>`;
+
+// ---------- お知らせ（トースト）：下のタブのすぐ上に出す ----------
 let toastTimer = null;
-export function toast(message, ms = 2200) {
+export function toast(message, ms = 2500, { action, onAction } = {}) {
   const el = document.getElementById('toast');
-  el.textContent = message;
+  el.innerHTML = `${icon('circle-check')}<span class="toast-text">${esc(message)}</span>${action ? `<button type="button" class="toast-action">${esc(action)}</button>` : ''}`;
+  if (action) el.querySelector('.toast-action').addEventListener('click', () => { el.classList.remove('show'); onAction && onAction(); });
   el.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove('show'), ms);
 }
 
+// ---------- ジャンルのタグ ----------
 export function genreChip(key, { guess = false, suffix = '' } = {}) {
   const cls = key === 'unknown' ? ' unknown' : '';
   const style = key === 'unknown' ? '' : ` style="background:${genreColor(key)};color:${genreTextColor(key)}"`;
-  return `<span class="genre-chip${cls}"${style}>${esc(genreLabel(key))}${suffix ? `・${esc(suffix)}` : ''}</span>${guess ? '<span class="genre-note">（目安）</span>' : ''}`;
+  return `<span class="tag${cls}"${style}>${esc(genreLabel(key))}</span>${suffix ? `<span class="tag outline">${esc(suffix)}</span>` : ''}${guess ? '<span class="meyasu">目安</span>' : ''}`;
 }
-// 店のジャンルの丸ラベル（複数のことがある）。家系でスープの作り方が付いていれば「家系・店炊き」
-export function shopGenreChips(shop, { guess = false } = {}) {
+// 店のジャンル（複数のことがある）。max を超えたら「+n」。家系でスープの作り方が付いていれば枠だけのタグで添える
+export function shopGenreChips(shop, { guess = false, max = 2 } = {}) {
   const genres = shop.genres || [shop.genre];
-  return genres.map((g, i) => genreChip(g, { guess: guess && i === genres.length - 1, suffix: g === 'iekei' && shop.soup ? SOUP_STYLES[shop.soup] : '' })).join(' ');
+  const shown = genres.slice(0, max).map(g => genreChip(g)).join('');
+  const more = genres.length > max ? `<span class="tag outline">+${genres.length - max}</span>` : '';
+  const soup = genres.includes('iekei') && shop.soup ? `<span class="tag outline">${esc(SOUP_STYLES[shop.soup])}</span>` : '';
+  return `${shown}${more}${guess && !genres.includes('unknown') ? '<span class="meyasu">目安</span>' : ''}${soup}`;
 }
-export const genreDot = key => `<span class="dot${key === 'unknown' ? ' unknown' : ''}" style="background:${genreColor(key)}"></span>`;
-export const starsText = n => (n > 0 ? '★'.repeat(n) + '☆'.repeat(5 - n) : '未評価');
+export const genreDot = key => `<span class="dot${key === 'unknown' ? ' unknown' : ''}" style="background:${key === 'unknown' ? 'transparent' : genreColor(key)}"></span>`;
+// ジャンル色の丸に丼のアイコン（リストの行・図鑑のカード）。未判定は点線の丸
+export function genreBadge(key, { size = 40, done = true } = {}) {
+  if (key === 'unknown' || !done) return `<span class="g-badge g-empty" style="--s:${size}px">${icon('soup')}</span>`;
+  return `<span class="g-badge" style="--s:${size}px;background:${genreColor(key)};color:${genreTextColor(key)}">${icon('soup')}</span>`;
+}
+// 星（橙）：n 個塗り、残りは灰色
+export const starsHtml = (n, cls = '') => (n > 0
+  ? `<span class="stars ${cls}" aria-label="星${n}">${[1, 2, 3, 4, 5].map(i => icon('star', i <= n ? 'fill' : 'off')).join('')}</span>`
+  : '<span class="muted">未評価</span>');
 
-// ---------- ダイアログ ----------
+// ---------- ダイアログ・下から出るシート ----------
 // 開いている間は上部バナーを隠す（ボタンに重ならないように）。onChange で app.js に知らせる
 const dialogStack = [];
 let onDialogChange = () => {};
 export const setDialogListener = f => { onDialogChange = f; };
 export const dialogOpen = () => dialogStack.length > 0;
 
-// html：ダイアログの中身。buttons：[{ label, value, cls }]。中の [data-value] を押すとその値で閉じる
-export function openDialog({ title, html = '', buttons = [], onMount }) {
+function openLayer({ title, html = '', buttons = [], onMount, sheet = false }) {
   return new Promise(resolve => {
     const root = document.getElementById('dialog-root');
     const back = document.createElement('div');
-    back.className = 'dialog-backdrop';
-    back.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-label="${esc(title)}">
-      <h2>${esc(title)}</h2>${html}
-      ${buttons.length ? `<div class="btn-row">${buttons.map((b, i) => `<button type="button" class="btn ${b.cls || ''}" data-index="${i}">${esc(b.label)}</button>`).join('')}</div>` : ''}
+    back.className = sheet ? 'sheet-backdrop' : 'dialog-backdrop';
+    back.innerHTML = `<div class="${sheet ? 'bsheet' : 'dialog'}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+      ${sheet ? `<div class="handle" aria-hidden="true"></div><div class="bsheet-head"><h2>${esc(title)}</h2><button type="button" class="icon-btn" data-close aria-label="閉じる">${icon('x')}</button></div>` : `<h2>${esc(title)}</h2>`}
+      <div class="layer-body">${html}</div>
+      ${buttons.length ? `<div class="btn-row">${buttons.map((b, i) => `<button type="button" class="btn ${b.cls || 'btn-outline'}" data-index="${i}">${b.icon ? icon(b.icon) : ''}${esc(b.label)}</button>`).join('')}</div>` : ''}
     </div>`;
     const entry = { close: v => finish(v) };
     const finish = value => {
@@ -53,7 +70,7 @@ export function openDialog({ title, html = '', buttons = [], onMount }) {
       resolve(value);
     };
     back.addEventListener('click', e => {
-      if (e.target === back) return finish(undefined); // 外側を押したら閉じる
+      if (e.target === back || e.target.closest('[data-close]')) return finish(undefined); // 外側・× を押したら閉じる
       const btn = e.target.closest('[data-index]');
       if (btn) return finish(buttons[Number(btn.dataset.index)].value);
       const v = e.target.closest('[data-value]');
@@ -63,11 +80,14 @@ export function openDialog({ title, html = '', buttons = [], onMount }) {
     dialogStack.push(entry);
     onDialogChange();
     if (onMount) onMount(back, finish);
-    const first = back.querySelector('button');
+    const first = back.querySelector(sheet ? '[data-close]' : 'button');
     if (first) first.focus({ preventScroll: true });
   });
 }
-// いちばん上のダイアログを閉じる（Android の戻るボタン）。閉じたら true
+// html：中身。buttons：[{ label, value, cls, icon }]。中の [data-value] を押すとその値で閉じる
+export const openDialog = opts => openLayer({ ...opts, sheet: false });
+export const openSheet = opts => openLayer({ ...opts, sheet: true });
+// いちばん上のダイアログ・シートを閉じる（Android の戻るボタン）。閉じたら true
 export function closeTopDialog() {
   const top = dialogStack[dialogStack.length - 1];
   if (!top) return false;
@@ -77,7 +97,7 @@ export function closeTopDialog() {
 export function confirmDialog({ title, message, ok = 'OK', cancel = 'やめる', danger = false }) {
   return openDialog({
     title, html: `<p>${esc(message)}</p>`,
-    buttons: [{ label: cancel, value: false, cls: 'btn-outline' }, { label: ok, value: true, cls: danger ? 'btn-danger' : '' }],
+    buttons: [{ label: cancel, value: false, cls: 'btn-outline' }, { label: ok, value: true, cls: danger ? 'btn-danger-solid' : 'btn-primary' }],
   }).then(v => v === true);
 }
 
@@ -106,3 +126,12 @@ export async function busy(button, fn) {
   try { return await fn(); }
   finally { button.disabled = false; delete button.dataset.busy; }
 }
+
+// 日付の見せ方：「2026年11月29日（日）」・「11月29日」
+const WD = ['日', '月', '火', '水', '木', '金', '土'];
+export function dateLong(ymd) {
+  const [y, m, d] = (ymd || '').split('-').map(Number);
+  if (!y) return '';
+  return `${y}年${m}月${d}日（${WD[new Date(y, m - 1, d).getDay()]}）`;
+}
+export const dateShort = ymd => { const [, m, d] = (ymd || '').split('-').map(Number); return m ? `${m}月${d}日` : ''; };

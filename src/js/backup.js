@@ -2,10 +2,12 @@
 // 形のチェックはここで行う（tools/test.mjs で確かめる）。
 import { GENRE_BY_KEY } from './genres.js';
 import { normalizeGenres, normalizeSoup } from './shopdata.js';
+import { sanitizeToppings, sanitizePrice, sanitizeTime } from './toppings.js';
 
 export const BACKUP_APP = 'ramen-junreicho';
-// 版 2（1.0.1）：ジャンルの付け直しが複数（配列）に。家系のスープの作り方・非表示にした店を追加。版 1 のファイルも読める
-export const BACKUP_VERSION = 2;
+// 版 2（1.0.1）：ジャンルの付け直しが複数（配列）に。家系のスープの作り方・非表示にした店を追加。
+// 版 3（1.0.2）：記録に訪問時刻・トッピング・価格、「行きたい」店を追加。版 1・2 のファイルも読める
+export const BACKUP_VERSION = 3;
 const LEVELS = ['', 'low', 'mid', 'high'];
 const MAX_PHOTOS = 3;
 
@@ -26,6 +28,7 @@ export function sanitizeRecord(r) {
     date, stars,
     firmness: level(r.firmness), richness: level(r.richness), oil: level(r.oil),
     menu: str(r.menu, 200), memo: str(r.memo, 4000),
+    time: sanitizeTime(r.time), toppings: sanitizeToppings(r.toppings), price: sanitizePrice(r.price),
     photos: Array.isArray(r.photos) ? r.photos.slice(0, MAX_PHOTOS) : [],
     createdAt: Number(r.createdAt) || Date.now(),
     updatedAt: Number(r.updatedAt) || Date.now(),
@@ -46,10 +49,10 @@ export function sanitizeShop(s) {
 export const isPhotoDataUrl = p => typeof p === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(p);
 
 // 書き出し：写真（Blob）は photoToDataUrl で文字にする
-export async function makeBackup({ records, myShops, genreFixes, soupStyles = {}, hiddenShops = {} }, photoToDataUrl, now = new Date()) {
+export async function makeBackup({ records, myShops, genreFixes, soupStyles = {}, hiddenShops = {}, wantShops = {} }, photoToDataUrl, now = new Date()) {
   const outRecords = [];
   for (const r of records) outRecords.push({ ...r, photos: await Promise.all((r.photos || []).map(photoToDataUrl)) });
-  return { app: BACKUP_APP, version: BACKUP_VERSION, exportedAt: now.toISOString(), records: outRecords, myShops, genreFixes, soupStyles, hiddenShops };
+  return { app: BACKUP_APP, version: BACKUP_VERSION, exportedAt: now.toISOString(), records: outRecords, myShops, genreFixes, soupStyles, hiddenShops, wantShops };
 }
 
 // 読み込み：形を確かめて { records, myShops, genreFixes, skipped } を返す。違うファイルなら例外
@@ -81,5 +84,7 @@ export function parseBackup(text) {
   if (j.hiddenShops && typeof j.hiddenShops === 'object') {
     for (const [id, h] of Object.entries(j.hiddenShops)) if (h && typeof h === 'object') hiddenShops[id.slice(0, 64)] = { name: String(h.name || '').slice(0, 200), at: Number(h.at) || Date.now() };
   }
-  return { records, myShops, genreFixes, soupStyles, hiddenShops, skipped, badPhotos };
+  const wantShops = {};
+  if (j.wantShops && typeof j.wantShops === 'object') for (const [id, at] of Object.entries(j.wantShops)) wantShops[id.slice(0, 64)] = Number(at) || Date.now();
+  return { records, myShops, genreFixes, soupStyles, hiddenShops, wantShops, skipped, badPhotos };
 }

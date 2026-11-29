@@ -1,6 +1,7 @@
 // 地図（MapLibre GL JS。npm で入れたものを vendor/ に同梱し、CDN からは読まない）。
 // 背景は OpenFreeMap の liberty スタイル（キー不要）。OSM 公式のタイルサーバーは使わない。
-// 店はジャンル色の丸。ズームアウトしたら数字の丸（クラスタ）にまとめる。行った店には ✓ を重ねる。
+// 店はジャンル色の丸（未判定は白い丸に灰色のふち）。ズームアウトしたら朱の数字の丸（クラスタ）にまとめる。
+// 行った店は橙のふち＋✓、「行きたい」店は朱のしおりの印。選んだ店はしずく形の大きいピン（docs/design-v2.md 3-1）。
 import * as maplibregl from '../vendor/maplibre/maplibre-gl.mjs';
 import { GENRES } from './genres.js';
 
@@ -20,6 +21,25 @@ function checkImage() {
   x.strokeStyle = '#222'; x.lineWidth = 5; x.lineCap = 'round'; x.lineJoin = 'round';
   x.beginPath(); x.moveTo(11, 21); x.lineTo(18, 28); x.lineTo(30, 13); x.stroke();
   return x.getImageData(0, 0, s, s);
+}
+// 「行きたい」の印（朱のしおり）
+function wantImage() {
+  const s = 40, c = document.createElement('canvas');
+  c.width = c.height = s;
+  const x = c.getContext('2d');
+  x.fillStyle = '#A8322A'; x.strokeStyle = '#fff'; x.lineWidth = 3; x.lineJoin = 'round';
+  x.beginPath(); x.moveTo(10, 4); x.lineTo(30, 4); x.lineTo(30, 36); x.lineTo(20, 28); x.lineTo(10, 36); x.closePath(); x.fill(); x.stroke();
+  return x.getImageData(0, 0, s, s);
+}
+// 選んだ店のしずく形のピン（ジャンル色）
+function pinImage(color) {
+  const w = 56, h = 72, c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const x = c.getContext('2d');
+  x.fillStyle = color; x.strokeStyle = '#fff'; x.lineWidth = 4;
+  x.beginPath(); x.arc(w / 2, 26, 22, Math.PI * 0.85, Math.PI * 2.15); x.lineTo(w / 2, h - 4); x.closePath(); x.fill(); x.stroke();
+  x.fillStyle = '#fff'; x.beginPath(); x.arc(w / 2, 26, 8, 0, Math.PI * 2); x.fill();
+  return x.getImageData(0, 0, w, h);
 }
 
 export function createMap(container, { center, zoom = 14, onShopClick, onError }) {
@@ -43,38 +63,50 @@ export function createMap(container, { center, zoom = 14, onShopClick, onError }
     perf.styleAt = performance.now();
     useJapaneseLabels(map);
     map.addImage('visited-check', checkImage(), { pixelRatio: 2 });
+    map.addImage('want-mark', wantImage(), { pixelRatio: 2 });
+    for (const g of GENRES) map.addImage(`pin-${g.key}`, pinImage(g.key === 'unknown' ? '#6B5D54' : g.color), { pixelRatio: 2 });
     // 丸（circle）と文字・印（symbol）で読み込み元を分ける。文字の層があると、その元の地図片は文字の形（フォント）が
     // 届くまで描けないため、同じ元にすると店の丸の表示がフォント待ちで遅れる
     const clusterOpts = { cluster: true, clusterMaxZoom: 13, clusterRadius: 48 };
     map.addSource('shops', { type: 'geojson', data: pending || emptyFc(), ...clusterOpts });
     map.addSource('shop-labels', { type: 'geojson', data: pending || emptyFc(), ...clusterOpts });
     // 行った印（✓）：行った店だけの小さな元（まとめない）。数字の元と分けて文字の形を待たない。店の丸がまとまらなくなる拡大（14以上）でだけ出す
-    map.addSource('shop-marks', { type: 'geojson', data: visitedOnly(pending || emptyFc()) });
+    map.addSource('shop-marks', { type: 'geojson', data: marksOnly(pending || emptyFc()) });
+    map.addSource('selected', { type: 'geojson', data: emptyFc() });
     map.addSource('me', { type: 'geojson', data: emptyFc() });
     map.addLayer({
       id: 'clusters', type: 'circle', source: 'shops', filter: ['has', 'point_count'],
       paint: {
-        // こげ茶（担々麺の赤と見分けられるように）
-        'circle-color': '#5A2A22', 'circle-opacity': 0.9, 'circle-stroke-color': '#fff', 'circle-stroke-width': 2,
+        'circle-color': '#A8322A', 'circle-opacity': 0.9, 'circle-stroke-color': '#fff', 'circle-stroke-width': 2,
         'circle-radius': ['step', ['get', 'point_count'], 16, 20, 20, 100, 26, 500, 32],
       },
     });
     map.addLayer({
       id: 'cluster-count', type: 'symbol', source: 'shop-labels', filter: ['has', 'point_count'],
       layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-font': FONT, 'text-size': 15, 'text-allow-overlap': true, 'text-ignore-placement': true },
-      // 現在地の青い点が重なっても読めるよう、こげ茶の縁取りを付ける
-      paint: { 'text-color': '#fff', 'text-halo-color': '#5A2A22', 'text-halo-width': 2 },
+      // 現在地の青い点が重なっても読めるよう、朱の縁取りを付ける
+      paint: { 'text-color': '#fff', 'text-halo-color': '#8E2A23', 'text-halo-width': 2 },
     });
     map.addLayer({
       id: 'shop-points', type: 'circle', source: 'shops', filter: ['!', ['has', 'point_count']],
       paint: {
-        'circle-color': colorExpr, 'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 6, 16, 11],
-        'circle-stroke-color': ['case', ['==', ['get', 'g'], 'unknown'], '#555', '#fff'], 'circle-stroke-width': 2,
+        // 未判定は白い丸に灰色のふち（地図が灰色だらけに見えないように）。行った店は橙の太いふち
+        'circle-color': ['case', ['==', ['get', 'g'], 'unknown'], '#FFFFFF', colorExpr],
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 6, 16, 9],
+        'circle-stroke-color': ['case', ['==', ['get', 'v'], 1], '#E8862A', ['==', ['get', 'g'], 'unknown'], '#9A8E85', '#FFFFFF'],
+        'circle-stroke-width': ['case', ['==', ['get', 'v'], 1], 3.5, 2.5],
       },
     }, 'cluster-count'); // 重なる順（下から）：クラスタの円 → 店の丸 → 現在地 → クラスタの数字 → 行った印
     map.addLayer({
       id: 'shop-visited', type: 'symbol', source: 'shop-marks', minzoom: clusterOpts.clusterMaxZoom + 1,
-      layout: { 'icon-image': 'visited-check', 'icon-size': ['interpolate', ['linear'], ['zoom'], 10, 0.6, 16, 0.9], 'icon-offset': [12, -12], 'icon-allow-overlap': true },
+      layout: {
+        'icon-image': ['case', ['==', ['get', 'v'], 1], 'visited-check', 'want-mark'],
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 10, 0.55, 16, 0.8], 'icon-offset': [12, -12], 'icon-allow-overlap': true,
+      },
+    });
+    map.addLayer({
+      id: 'selected-pin', type: 'symbol', source: 'selected',
+      layout: { 'icon-image': ['concat', 'pin-', ['get', 'g']], 'icon-anchor': 'bottom', 'icon-size': 1, 'icon-allow-overlap': true, 'icon-ignore-placement': true },
     });
     // 現在地の点は、店の丸・クラスタの円より上、クラスタの数字・行った印より下に描く（数字が隠れないように）
     map.addLayer({
@@ -107,8 +139,13 @@ export function createMap(container, { center, zoom = 14, onShopClick, onError }
     // shops：[{ id, lat, lon, genre, visits }]
     setShops(shops) {
       if (shops.length && !perf.shopsSetAt) perf.shopsSetAt = performance.now();
-      const fc = { type: 'FeatureCollection', features: shops.map(s => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lon, s.lat] }, properties: { id: s.id, g: s.genre, v: s.visits > 0 ? 1 : 0 } })) };
-      if (loaded) { map.getSource('shops').setData(fc); map.getSource('shop-labels').setData(fc); map.getSource('shop-marks').setData(visitedOnly(fc)); } else pending = fc;
+      const fc = { type: 'FeatureCollection', features: shops.map(s => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lon, s.lat] }, properties: { id: s.id, g: s.genre, v: s.visits > 0 ? 1 : 0, w: s.want ? 1 : 0 } })) };
+      if (loaded) { map.getSource('shops').setData(fc); map.getSource('shop-labels').setData(fc); map.getSource('shop-marks').setData(marksOnly(fc)); } else pending = fc;
+    },
+    // 選んだ店（店カードを出している店）をしずく形のピンで示す。null で消す
+    setSelected(shop) {
+      const fc = shop ? { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [shop.lon, shop.lat] }, properties: { g: shop.genre } }] } : emptyFc();
+      if (loaded) map.getSource('selected').setData(fc);
     },
     setMe(pos) {
       const fc = pos ? { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [pos.lon, pos.lat] }, properties: {} }] } : emptyFc();
@@ -130,5 +167,5 @@ function useJapaneseLabels(map) {
     }
   }
 }
-const visitedOnly = fc => ({ type: 'FeatureCollection', features: fc.features.filter(f => f.properties.v === 1) });
+const marksOnly = fc => ({ type: 'FeatureCollection', features: fc.features.filter(f => f.properties.v === 1 || f.properties.w === 1) });
 const emptyFc = () => ({ type: 'FeatureCollection', features: [] });

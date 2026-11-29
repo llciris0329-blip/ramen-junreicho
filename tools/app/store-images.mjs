@@ -70,6 +70,7 @@ async function seed(page) {
     records.push({
       id: `r-sample-${i + 1}`, shopId: shop.id, shopName: shop.n, pref: shop.p, genre: s.genre, date: dateAgo(s.daysAgo), stars: s.stars,
       firmness: s.firmness, richness: s.richness, oil: s.oil, menu: s.menu, memo: s.memo, photos: i < 6 ? [photo] : [],
+      time: ['12:10', '19:45', '13:05', '20:30', '11:40', '18:15', '12:50', '21:10', '13:30'][i], toppings: [['味玉', '海苔'], ['バター', 'コーン'], ['替え玉'], ['味玉'], ['にんにく', '背脂'], ['チャーシュー'], [], ['ねぎ'], ['メンマ']][i], price: [1050, 980, 900, 1000, 950, 1100, 1000, 800, 850][i],
       createdAt: Date.now() - s.daysAgo * 864e5, updatedAt: Date.now() - s.daysAgo * 864e5,
     });
   }
@@ -80,6 +81,7 @@ async function seed(page) {
     await db.putMany('records', blobs);
     await db.putMany('myShops', mine);
     localStorage.setItem('rj.location', 'yes');
+    localStorage.setItem('rj.storageNoticeClosed', '1'); // 保存場所のお知らせカードは閉じた状態で撮る
     localStorage.setItem('rj.filter', JSON.stringify({ genres: [], visit: 'all' }));
   }, { recs: records, mine: myShops });
 }
@@ -110,14 +112,14 @@ await mapIdle();
 await capture('1-map', '近くのラーメン店を地図で');
 
 // ② ジャンルで絞った地図（家系・味噌・豚骨・二郎系・つけ麺）
-for (const g of ['iekei', 'miso', 'tonkotsu', 'jiro', 'tsukemen']) await page.locator(`#screen-map [data-genre="${g}"]`).click();
+for (const g of ['iekei', 'miso', 'tonkotsu', 'jiro', 'tsukemen']) await page.locator(`#screen-map [data-chips] [data-genre="${g}"]`).click();
 await page.evaluate(() => {
   window.__rj.mapView().map.jumpTo({ center: [139.7010, 35.6935], zoom: 14.1 }); // 新宿駅〜歌舞伎町（絞ったジャンルの店が多いところ）
-  document.querySelector('#screen-map .chip-scroll').scrollLeft = 0; // 選んだチップ（家系から）が見えるように
+  document.querySelector('#screen-map [data-chips]').scrollLeft = 0; // 選んだチップ（家系から）が見えるように
 });
 await mapIdle();
 await capture('2-filter', 'ジャンルで絞り込める');
-await page.locator('#screen-map [data-genre=""]').click();
+await page.locator('#screen-map [data-chips] [data-genre=""]').click();
 
 // ③ リスト（現在地から近い順）
 await page.locator('.tabs [data-tab="list"]').click();
@@ -130,14 +132,21 @@ await page.evaluate(async id => (await import('./js/pages.js')).openRecordEdit({
 await page.locator('.page[data-page="record-edit"]').waitFor();
 const photoB64 = (await page.evaluate(`(${DRAW_RAMEN})({ broth: '#D9A35C' })`)).split(',')[1];
 await page.locator('[data-file="library"]').setInputFiles({ name: 'ramen.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(photoB64, 'base64') });
-await page.locator('.photo-item img').first().waitFor();
+await page.locator('.slot img').first().waitFor();
 await page.locator('[data-genre-pick="toripaitan"]').click();
+for (const t of ['味玉', 'チャーシュー', '海苔']) await page.locator(`[data-topping="${t}"]`).click();
+await page.locator('#rec-price').fill('1100');
 await page.locator('[data-star="5"]').click();
 await page.locator('#rec-menu').fill('鶏白湯そば 味玉トッピング');
 await page.locator('#rec-memo').fill('とろりとしたスープ。次は限定も食べたい');
 await page.locator('[data-level="firmness"][data-value="mid"]').click();
 await page.locator('[data-level="richness"][data-value="high"]').click();
-await page.evaluate(() => { document.querySelector('.page[data-page="record-edit"] .page-scroll').scrollTop = 0; });
+await page.evaluate(() => {
+  document.querySelector('.page[data-page="record-edit"] .page-scroll').scrollTop = 0;
+  // Web 版で撮るので、写真の注意書きをアプリ（Android）での文言にそろえる
+  const note = document.querySelector('.photo-note span');
+  if (note) note.textContent = '写真はこのアプリの中に保存されます。カメラで撮った写真はアルバムにも保存します（設定で切れます）';
+});
 await page.waitForTimeout(500);
 await capture('4-record-edit', '食べた一杯をかんたん記録');
 // 入力は保存しない（見本の記録の件数を変えない）
@@ -145,13 +154,13 @@ await page.evaluate(() => document.querySelectorAll('.page').forEach(p => p.remo
 
 // ⑤ 記録一覧
 await page.locator('.tabs [data-tab="records"]').click();
-await page.locator('#record-list .record-card').first().waitFor();
+await page.locator('#records .rec-tile').first().waitFor();
 await page.waitForTimeout(800);
 await capture('5-records', '写真つきで振り返る');
 
 // ⑥ 図鑑（番付・ジャンル図鑑）
 await page.locator('.tabs [data-tab="zukan"]').click();
-await page.locator('#zukan .rank-name').waitFor();
+await page.locator('#zukan .rank-card').waitFor();
 await page.evaluate(() => { document.querySelector('#screen-zukan').scrollTop = 0; });
 await page.waitForTimeout(500);
 await capture('6-zukan', '番付と図鑑で全国制覇');

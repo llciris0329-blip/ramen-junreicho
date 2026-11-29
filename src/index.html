@@ -14,55 +14,66 @@
 </head>
 <body>
 <header class="appbar" id="appbar">
-  <h1 class="appbar-title" id="appbar-title">らーめん巡礼帖</h1>
-  <button class="icon-btn" id="menu-btn" type="button" aria-label="設定・このアプリについて">…</button>
+  <h1 class="appbar-title"><span class="mark" id="appbar-mark"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#soup"/></svg></span><span id="appbar-title">らーめん巡礼帖</span></h1>
+  <button class="icon-btn" id="menu-btn" type="button" aria-label="設定"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#settings"/></svg></button>
 </header>
 
 <main id="main">
   <section class="screen" id="screen-map" data-tab="map" aria-label="地図">
-    <div class="map-tools">
-      <div class="search-row">
-        <input id="map-search" class="search" type="search" placeholder="店名・地名・駅名で探す" autocomplete="off" enterkeyhint="search" aria-label="店名・地名・駅名で探す">
-        <button class="btn btn-small" id="locate-btn" type="button">現在地へ</button>
-      </div>
+    <div class="search-row">
+      <label class="search"><svg class="i s20" aria-hidden="true"><use href="assets/icons.svg#search"/></svg>
+        <input id="map-search" type="search" placeholder="店名・地名・駅名で探す" autocomplete="off" enterkeyhint="search" aria-label="店名・地名・駅名で探す"></label>
+      <button class="filter-btn" type="button" data-open-filter aria-label="絞り込み"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#sliders-horizontal"/></svg><span class="badge" data-filter-badge hidden></span></button>
       <ul class="suggest" id="map-suggest" hidden></ul>
-      <div class="filters" data-filters></div>
     </div>
-    <div id="map" class="map" aria-label="ラーメン店の地図"></div>
-    <div class="map-message" id="map-message" hidden></div>
-    <a class="map-credit" href="https://www.openstreetmap.org/copyright" data-external>© OpenFreeMap © OpenMapTiles © OpenStreetMap contributors</a>
-    <div class="shop-sheet" id="shop-sheet" hidden></div>
+    <div class="chip-scroll" data-chips role="group" aria-label="ジャンルで絞り込む"></div>
+    <div class="mapwrap">
+      <div id="map" class="map" aria-label="ラーメン店の地図"></div>
+      <div class="map-float"><button type="button" class="count-pill" data-open-filter data-count-pill></button><div data-hint></div></div>
+      <button type="button" class="fab-loc" id="locate-btn" aria-label="現在地へ"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#locate-fixed"/></svg></button>
+      <div class="map-message" id="map-message" hidden></div>
+      <a class="map-credit" href="https://www.openstreetmap.org/copyright" data-external>© OpenFreeMap © OpenMapTiles © OpenStreetMap contributors</a>
+      <div class="shop-sheet" id="shop-sheet" hidden></div>
+    </div>
   </section>
 
   <section class="screen" id="screen-list" data-tab="list" aria-label="リスト" hidden>
-    <div class="list-tools"><div class="filters" data-filters></div></div>
-    <p class="list-origin" id="list-origin"></p>
-    <ul class="shop-list" id="shop-list"></ul>
-    <div class="list-more"><button class="btn btn-outline" id="list-more" type="button" hidden>もっと見る</button></div>
-    <div class="list-footer">
-      <p>お店が見つからない？</p>
-      <button class="btn btn-outline" type="button" data-action="add-shop">自分で店を追加する</button>
+    <div class="wrap">
+      <div class="search-row">
+        <label class="search"><svg class="i s20" aria-hidden="true"><use href="assets/icons.svg#search"/></svg>
+          <input id="list-search" type="search" placeholder="店名でしぼる" autocomplete="off" aria-label="店名でしぼる"></label>
+        <button class="filter-btn" type="button" data-open-filter aria-label="絞り込み"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#sliders-horizontal"/></svg><span class="badge" data-filter-badge hidden></span></button>
+      </div>
+      <div class="chip-scroll" data-chips role="group" aria-label="ジャンルで絞り込む"></div>
+      <p class="list-head" id="list-origin"></p>
+      <div data-hint style="padding:0 16px 8px"></div>
+      <ul class="shop-list" id="shop-list"></ul>
+      <div class="list-more"><button class="btn btn-outline" id="list-more" type="button" hidden>もっと見る</button></div>
+      <div class="card" style="margin:16px">
+        <div class="card-row"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#store"/></svg><div style="flex:1">お店が見つからない？</div>
+          <button class="btn btn-outline" type="button" data-action="add-shop">自分で店を追加する</button></div>
+      </div>
     </div>
   </section>
 
   <section class="screen" id="screen-records" data-tab="records" aria-label="記録" hidden>
-    <ul class="record-list" id="record-list"></ul>
-    <button class="fab" id="fab-record" type="button">＋ 記録する</button>
+    <div class="wrap" id="records"></div>
+    <button class="fab" id="fab-record" type="button"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#plus"/></svg>記録する</button>
   </section>
 
   <section class="screen" id="screen-zukan" data-tab="zukan" aria-label="図鑑" hidden>
-    <div id="zukan"></div>
+    <div class="wrap" id="zukan"></div>
   </section>
 </main>
 
 <nav class="tabs" id="tabs" aria-label="画面の切り替え">
-  <button type="button" data-tab="map" aria-current="page"><span class="tab-icon" aria-hidden="true">🗾</span>地図</button>
-  <button type="button" data-tab="list"><span class="tab-icon" aria-hidden="true">📋</span>リスト</button>
-  <button type="button" data-tab="records"><span class="tab-icon" aria-hidden="true">🍜</span>記録</button>
-  <button type="button" data-tab="zukan"><span class="tab-icon" aria-hidden="true">📖</span>図鑑</button>
+  <button type="button" data-tab="map" aria-current="page"><span class="pill"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#map"/></svg></span>地図</button>
+  <button type="button" data-tab="list"><span class="pill"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#list"/></svg></span>リスト</button>
+  <button type="button" data-tab="records"><span class="pill"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#soup"/></svg></span>記録</button>
+  <button type="button" data-tab="zukan"><span class="pill"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#award"/></svg></span>図鑑</button>
 </nav>
 
-<!-- 店の詳細・記録の入力・店選び・設定などは、この上に重ねるページとして出す -->
+<!-- 店の詳細・記録の詳細・記録の入力・店選び・設定などは、この上に重ねるページとして出す -->
 <div id="pages"></div>
 <div id="dialog-root"></div>
 <div id="toast" role="status" aria-live="polite"></div>

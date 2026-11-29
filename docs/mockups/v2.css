@@ -1,0 +1,88 @@
+/* らーめん巡礼帖 デザイン v2 モックアップ共通（見本用。アプリのコードではない） */
+:root {
+  --brand: #A8322A;        /* のれんの朱：上の帯・主ボタン・選択中 */
+  --brand-strong: #8E2A23; /* 押している間・選択中のチップ */
+  --brand-tint: #F7E4E0;   /* 選択中タブの下地・薄い朱 */
+  --accent: #E8862A;       /* 橙：星・行った印・進み具合・取ったバッジ（ボタンには使わない） */
+  --accent-text: #A85A12;  /* 生成りの上の橙の文字 */
+  --bg: #FFFBF5;           /* 生成り */
+  --surface: #FFFFFF;
+  --surface-2: #F6F0E8;    /* チップ・入力の下地 */
+  --ink: #2A211C;          /* 文字（暖かい黒） */
+  --ink-sub: #6B5D54;      /* 補足の文字（生成りの上でコントラスト 6.1） */
+  --line: #E9DFD3;
+  --r-s: 8px; --r-m: 12px; --r-l: 16px; --r-full: 999px;
+  --shadow-1: 0 1px 2px rgba(60, 30, 20, .08);
+  --shadow-2: 0 6px 20px rgba(60, 30, 20, .18);
+  --f-title: 20px; --f-h: 18px; --f-body: 16px; --f-sub: 14px; --f-cap: 12px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: #d9d2ca; }
+body { font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; color: var(--ink); font-size: var(--f-body); line-height: 1.6; -webkit-font-smoothing: antialiased; }
+.app { width: 375px; height: 812px; margin: 0 auto; background: var(--bg); position: relative; overflow: hidden; display: flex; flex-direction: column; }
+svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+svg.i.s20 { width: 20px; height: 20px; }
+svg.i.s18 { width: 18px; height: 18px; }
+svg.i.fill { fill: currentColor; stroke: none; }
+
+/* 上の帯（のれん） */
+.appbar { height: 56px; flex: none; background: var(--brand); color: #fff; display: flex; align-items: center; padding: 0 4px 0 16px; gap: 8px; position: relative; z-index: 5; }
+.appbar::after { /* のれんの切れ込み：下の 6px に 4 本の細い切れ目 */
+  content: ""; position: absolute; left: 0; right: 0; bottom: -6px; height: 6px; background:
+  linear-gradient(90deg, var(--brand) calc(25% - 1px), transparent calc(25% - 1px), transparent calc(25% + 1px), var(--brand) calc(25% + 1px),
+  var(--brand) calc(50% - 1px), transparent calc(50% - 1px), transparent calc(50% + 1px), var(--brand) calc(50% + 1px),
+  var(--brand) calc(75% - 1px), transparent calc(75% - 1px), transparent calc(75% + 1px), var(--brand) calc(75% + 1px));
+  border-radius: 0 0 2px 2px; }
+.appbar h1 { font-size: var(--f-title); font-weight: 700; letter-spacing: .04em; flex: 1; display: flex; align-items: center; gap: 8px; }
+.appbar .mark { width: 32px; height: 32px; border-radius: 50%; background: rgba(255,255,255,.16); display: grid; place-items: center; }
+.icon-btn { width: 48px; height: 48px; border: 0; background: transparent; color: inherit; display: grid; place-items: center; border-radius: 50%; }
+.page-bar { height: 56px; flex: none; background: var(--brand); color: #fff; display: flex; align-items: center; padding: 0 8px 0 4px; gap: 4px; }
+.page-bar h1 { font-size: var(--f-title); font-weight: 700; flex: 1; }
+
+/* 下のタブ */
+.tabs { height: 68px; flex: none; background: var(--surface); border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(4, 1fr); }
+.tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--ink-sub); font-size: 13px; font-weight: 500; }
+.tab .pill { width: 56px; height: 30px; border-radius: var(--r-full); display: grid; place-items: center; }
+.tab.on { color: var(--brand); font-weight: 700; }
+.tab.on .pill { background: var(--brand-tint); }
+
+/* ボタン */
+.btn { height: 48px; border-radius: var(--r-m); border: 0; font: inherit; font-weight: 700; font-size: var(--f-body); display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 16px; white-space: nowrap; }
+.btn-primary { background: var(--brand); color: #fff; }
+.btn-outline { background: var(--surface); color: var(--ink); border: 1.5px solid var(--line); }
+.btn-text { background: transparent; color: var(--brand); padding: 0 8px; }
+
+/* チップ */
+.chip { height: 40px; padding: 0 14px; border-radius: var(--r-full); background: var(--surface); border: 1.5px solid var(--line); display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 600; white-space: nowrap; color: var(--ink); }
+.chip.on { background: var(--brand-strong); border-color: var(--brand-strong); color: #fff; }
+.dot { width: 12px; height: 12px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
+.tag { height: 26px; padding: 0 10px; border-radius: var(--r-full); font-size: 14px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; color: #fff; white-space: nowrap; }
+.tag.light { color: var(--ink); }
+.tag.outline { background: transparent; color: var(--ink-sub); border: 1.5px solid var(--line); font-weight: 600; }
+.tag.unknown { background: transparent; color: var(--ink-sub); border: 1.5px dashed #B9ADA2; }
+
+/* 広告の場所（見本） */
+.ad { height: 56px; flex: none; margin: 0; background: repeating-linear-gradient(45deg, #EFE8DF 0 8px, #F5EFE8 8px 16px); border-bottom: 1px solid var(--line); display: grid; place-items: center; font-size: 13px; color: var(--ink-sub); }
+
+/* ジャンル色（変えない） */
+.g-iekei { background: #8B4513; } .g-shoyu { background: #6B3E26; } .g-miso { background: #C98B2B; }
+.g-shio { background: #8FA9B8; } .g-tonkotsu { background: #D9C8A9; } .g-toripaitan { background: #E8C35A; }
+.g-jiro { background: #444444; } .g-tsukemen { background: #2E7D6B; } .g-niboshi { background: #5D6D7E; }
+.g-tantan { background: #C0392B; } .g-other { background: #999999; }
+
+/* 写真の代わりの絵（モックアップ用の丼） */
+.photo { position: relative; overflow: hidden; background: linear-gradient(135deg, #6b4a33, #3d2a1e); }
+.photo .bowl { position: absolute; inset: 9%; border-radius: 50%; background: radial-gradient(circle, transparent 60%, #1c1c1c 61%, #1c1c1c 66%, #b3261e 67%, #b3261e 70%, #f3efe8 71%); box-shadow: 0 6px 14px rgba(0,0,0,.35); }
+.photo .soup { position: absolute; inset: 16%; border-radius: 50%; }
+.photo .nori { position: absolute; width: 24%; height: 30%; background: #1f2a1f; top: 18%; right: 20%; border-radius: 3px; transform: rotate(10deg); }
+.photo .egg { position: absolute; width: 20%; height: 16%; border-radius: 50%; background: radial-gradient(circle at 50% 55%, #f0a020 0 35%, #fff8e8 37%); left: 26%; bottom: 26%; transform: rotate(-15deg); }
+.photo .cha { position: absolute; width: 26%; height: 24%; border-radius: 50%; background: radial-gradient(circle, #c98d68 0 45%, #8c5a3c 60%, #6f4126 72%); left: 22%; top: 24%; }
+.photo .negi { position: absolute; width: 22%; height: 18%; right: 26%; bottom: 24%; background: radial-gradient(circle, #6fa84a 0 18%, transparent 20%) 0 0/8px 8px; border-radius: 50%; }
+.photo .spin { position: absolute; width: 22%; height: 20%; right: 22%; bottom: 22%; border-radius: 40%; background: #2f5b25; }
+.soup.iekei { background: radial-gradient(circle at 40% 40%, #e8b86a, #c88a3a 70%); }
+.soup.miso { background: radial-gradient(circle at 40% 40%, #e0a045, #b46f24 70%); }
+.soup.shoyu { background: radial-gradient(circle at 40% 40%, #9b5a2a, #5e3216 70%); }
+.soup.shio { background: radial-gradient(circle at 40% 40%, #f2e3b8, #d7bd84 70%); }
+.soup.tonkotsu { background: radial-gradient(circle at 40% 40%, #fbf3e3, #e4d4b6 70%); }
+.soup.tantan { background: radial-gradient(circle at 40% 40%, #e2582c, #a8311a 70%); }
+.soup.niboshi { background: radial-gradient(circle at 40% 40%, #b88a5c, #7b5636 70%); }

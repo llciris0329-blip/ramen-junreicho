@@ -2,6 +2,7 @@
 import { GENRE_BY_KEY } from './genres.js';
 import { summarize } from './rank.js';
 import * as db from './db.js';
+import { DEFAULT_FILTER } from './filter.js';
 import { REMOTE_SHOPS_URL, REMOTE_CHECK_INTERVAL_MS, validateShopsJson, isNewerData, normalizeGenres, normalizeSoup } from './shopdata.js';
 
 export const state = {
@@ -15,6 +16,8 @@ export const state = {
   genreFixes: {},        // 店ID → 自分で付け直したジャンル（配列。複数可）
   soupStyles: {},        // 店ID → 家系のスープの作り方（tendaki｜central）
   hiddenShops: {},       // 店ID → { name, at }（閉店などで自分で非表示にした店）
+  wantShops: {},         // 店ID → 登録した時刻（「行きたい」店）
+  allShops: [],          // 非表示にした店も含めた全部
   summary: summarize([]),
   filter: loadFilter(),  // 地図とリストで共通の絞り込み
   me: null,              // 現在地（使ってよいと言われ、取れたとき）
@@ -24,9 +27,13 @@ export const state = {
 function loadFilter() {
   try {
     const f = JSON.parse(localStorage.getItem('rj.filter'));
-    if (f && Array.isArray(f.genres) && ['all', 'todo', 'done'].includes(f.visit)) return { genres: f.genres.filter(g => GENRE_BY_KEY[g]), visit: f.visit };
+    if (f && Array.isArray(f.genres) && ['all', 'todo', 'done'].includes(f.visit)) {
+      const out = { ...DEFAULT_FILTER, genres: f.genres.filter(g => GENRE_BY_KEY[g]), visit: f.visit };
+      for (const k of ['want', 'openNow', 'includeUnknownHours', 'showUnknown', 'showHidden']) if (typeof f[k] === 'boolean') out[k] = f[k];
+      return out;
+    }
   } catch { /* 初めて・読めない */ }
-  return { genres: [], visit: 'all' };
+  return { ...DEFAULT_FILTER };
 }
 export function saveFilter() {
   try { localStorage.setItem('rj.filter', JSON.stringify(state.filter)); } catch { /* 保存できない環境 */ }
@@ -80,7 +87,7 @@ export async function loadPlaces() {
 
 // 端末に保存したもの（記録・自分の店・ジャンルの付け直し）を読み直して、画面用のデータを作り直す
 export async function reloadUserData() {
-  const [records, myShops, fixes, soups, hidden] = await Promise.all([db.getAll('records'), db.getAll('myShops'), db.kvGet('genreFixes'), db.kvGet('soupStyles'), db.kvGet('hiddenShops')]);
+  const [records, myShops, fixes, soups, hidden, wants] = await Promise.all([db.getAll('records'), db.getAll('myShops'), db.kvGet('genreFixes'), db.kvGet('soupStyles'), db.kvGet('hiddenShops'), db.kvGet('wantShops')]);
   state.records = records.sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.createdAt - a.createdAt);
   state.myShops = myShops;
   // 古い形（店ID → ジャンルの文字1つ）も読めるように、配列にそろえる
@@ -88,6 +95,7 @@ export async function reloadUserData() {
   for (const [id, v] of Object.entries(fixes || {})) { const g = normalizeGenres(v); if (g) state.genreFixes[id] = g; }
   state.soupStyles = soups || {};
   state.hiddenShops = hidden || {};
+  state.wantShops = wants || {};
   rebuildShops();
 }
 export function rebuildShops() {
@@ -96,10 +104,11 @@ export function rebuildShops() {
     const fixed = state.genreFixes[s.id];
     const genres = fixed || [s.guess];
     // genre：地図のピンの色・記録のジャンルの初期値に使う1つ目。genres：店のジャンル（複数のことがある）
-    return { ...s, genres, genre: genres[0], fixed: !!fixed, soup: genres.includes('iekei') ? normalizeSoup(state.soupStyles[s.id]) : '', hidden: !!state.hiddenShops[s.id] };
+    return { ...s, genres, genre: genres[0], fixed: !!fixed, soup: genres.includes('iekei') ? normalizeSoup(state.soupStyles[s.id]) : '', hidden: !!state.hiddenShops[s.id], want: !!state.wantShops[s.id] };
   });
   state.shopById = new Map(all.map(s => [s.id, s]));
+  state.allShops = all;
   state.shops = all.filter(s => !s.hidden);
   state.summary = summarize(state.records);
-  for (const s of state.shops) s.visits = state.summary.shopVisits[s.id] || 0;
+  for (const s of state.allShops) s.visits = state.summary.shopVisits[s.id] || 0;
 }

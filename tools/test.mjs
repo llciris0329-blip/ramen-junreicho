@@ -13,8 +13,12 @@ import { RANKS, rankFor, summarize, badgesFor } from '../src/js/rank.js';
 import { bannerWanted, onRecordSaved, markInterstitialShown, initialInterstitialState, INTERSTITIAL_GAP_MS, interstitialAllowedNow, INTERSTITIAL_MAX_DELAY_MS } from '../src/js/ads-policy.js';
 import { TEST_ADS, PRODUCTION_ADS, adsFor, isTestAds } from '../src/ads-config.js';
 import { parseBackup, makeBackup, sanitizeRecord } from '../src/js/backup.js';
-import { filterShops, sortByDistance, searchByName, normalizeText } from '../src/js/filter.js';
+import { filterShops, sortByDistance, searchByName, normalizeText, activeFilterCount, DEFAULT_FILTER } from '../src/js/filter.js';
 import { validateShopsJson, isNewerData, normalizeGenres, normalizeSoup, REMOTE_SHOPS_URL } from '../src/js/shopdata.js';
+import { openStatus, parseOpeningHours } from '../src/js/hours.js';
+import { readExifDateTime } from '../src/js/exif.js';
+import { groupByMonth, groupByShop, calendarMonth, VIEW_MODES } from '../src/js/recordviews.js';
+import { TOPPINGS, sanitizePrice } from '../src/js/toppings.js';
 import { distanceKm, formatDistance } from '../src/js/geo.js';
 
 let passed = 0, failed = 0;
@@ -117,6 +121,13 @@ await test('集計とバッジ', () => {
   assert.equal(s.maxSameShop, 3);
   const earned = badgesFor(s).filter(b => b.earned).map(b => b.key);
   assert.deepEqual(earned, ['first', 'genres5', 'prefs5', 'sameShop3']);
+  assert.equal(s.shopCount, 5, '行った店の数（店数の制覇）');
+  assert.deepEqual(s.prefShopCounts, { 13: 1, 14: 1, 11: 1, 27: 1, 40: 1 }, '同じ店は最初に行った都道府県で1回だけ数える');
+  const many = summarize(Array.from({ length: 12 }, (_, i) => rec(i, 'miso', 13, `shop${i}`)));
+  assert.equal(many.prefShopCounts[13], 12);
+  const b2 = badgesFor(many);
+  assert.ok(b2.find(b => b.key === 'shops10').earned, '10店制覇');
+  assert.equal(b2.find(b => b.key === 'shops50').left, 'あと38店');
   const all = summarize(COLLECTIBLE_GENRES.map((g, i) => rec(i, g, 13, `s${i}`)));
   assert.ok(all.allGenres);
   assert.ok(badgesFor(all).find(b => b.key === 'genresAll').earned);
@@ -283,9 +294,9 @@ await test('読み込み：違うファイル・壊れた記録・危ない写�
   assert.equal(sanitizeRecord({ id: 'a', date: '2026-01-01', photos: [1, 2, 3, 4] }).photos.length, 3, '写真は3枚まで');
 });
 
-await test('書き出し 版2：ジャンル複数・スープの作り方・非表示にした店', async () => {
+await test('書き出し（版3）：ジャンル複数・スープの作り方・非表示にした店', async () => {
   const b = await makeBackup({ records: [], myShops: [], genreFixes: { n1: ['shoyu', 'miso'] }, soupStyles: { n2: 'tendaki', n3: 'xx' }, hiddenShops: { n4: { name: '閉店した店', at: 5 } } }, async () => '');
-  assert.equal(b.version, 2);
+  assert.equal(b.version, 3);
   const r = parseBackup(JSON.stringify(b));
   assert.deepEqual(r.genreFixes, { n1: ['shoyu', 'miso'] });
   assert.deepEqual(r.soupStyles, { n2: 'tendaki' }, '知らない値は捨てる');
@@ -315,6 +326,85 @@ await test('店のデータの最新版：形と件数を確かめる', () => {
   assert.equal(isNewerData({ osmBase: '2026-12-06T00:00:00Z' }, { osmBase: '2026-11-28T20:35:51Z' }), true);
   assert.equal(isNewerData({ osmBase: '2026-11-28T20:35:51Z' }, { osmBase: '2026-11-28T20:35:51Z' }), false, '同じ時点なら切り替えない');
   assert.match(REMOTE_SHOPS_URL, /^https:\/\/raw\.githubusercontent\.com\/llciris0329-blip\/ramen-junreicho\/main\/src\/data\/shops\.json$/);
+});
+
+await test('営業時間：営業中／準備中／不明', () => {
+  const at = (dow, h, m = 0) => new Date(2026, 10, 30 + dow, h, m); // 2026-11-30 は月曜
+  assert.equal(openStatus('Mo-Su 11:00-23:00', at(0, 12)), 'open');
+  assert.equal(openStatus('Mo-Su 11:00-23:00', at(0, 23)), 'closed', '終わりの時刻ちょうどは閉店');
+  assert.equal(openStatus('Mo-Fr 11:00-15:00,17:00-22:00; Sa,Su 11:00-21:00', at(0, 16)), 'closed', '中休み');
+  assert.equal(openStatus('Mo-Fr 11:00-15:00,17:00-22:00; Sa,Su 11:00-21:00', at(5, 20)), 'open', '土曜');
+  assert.equal(openStatus('Mo-Sa 18:00-02:00', at(1, 1)), 'open', '月曜の深夜営業の続き（火曜1時）');
+  assert.equal(openStatus('Mo-Sa 18:00-02:00', at(0, 1)), 'closed', '日曜は休みなので月曜1時は閉店');
+  assert.equal(openStatus('24/7', at(3, 3)), 'open');
+  assert.equal(openStatus('Mo-Su 11:00-20:00; Tu off', at(1, 12)), 'closed', 'あとの決まりが勝つ');
+  assert.equal(openStatus('11:00-14:00', at(5, 13)), 'open', '曜日なしは毎日');
+  assert.equal(openStatus('Mo-Fr 11:00～22:00', at(2, 21)), 'open', '全角の～も読む');
+  assert.equal(openStatus('Mo,We-Su 11:00-15:00', at(1, 12)), 'closed', '書かれていない曜日は休み');
+  for (const t of ['', 'PH off', 'Jan-Mar Mo 10:00-12:00', '11:30+; Mo off', 'Mo-Fr', 'sunrise-sunset', 'Su[1,3] off']) assert.equal(openStatus(t, at(0, 12)), 'unknown', t);
+  assert.ok(parseOpeningHours('Mo-Sa 11:00-15:00'));
+});
+await test('写真の撮影日時（EXIF）を読む', () => {
+  // 最小の JPEG：SOI + APP1(Exif, TIFF II, IFD0 に ExifIFD へのポインタ、ExifIFD に DateTimeOriginal)
+  const dt = '2026:11:28 12:34:56\0';
+  const tiff = [];
+  const u16 = v => [v & 255, v >> 8], u32 = v => [v & 255, (v >> 8) & 255, (v >> 16) & 255, v >>> 24];
+  tiff.push(0x49, 0x49, ...u16(42), ...u32(8));                       // 0：ヘッダ
+  tiff.push(...u16(1), ...u16(0x8769), ...u16(4), ...u32(1), ...u32(26), ...u32(0)); // 8：IFD0（1件）→ ExifIFD は 26
+  tiff.push(...u16(1), ...u16(0x9003), ...u16(2), ...u32(dt.length), ...u32(44), ...u32(0)); // 26：ExifIFD → 文字は 44
+  for (const ch of dt) tiff.push(ch.charCodeAt(0));
+  const app1 = [0x45, 0x78, 0x69, 0x66, 0, 0, ...tiff];
+  const bytes = new Uint8Array([0xFF, 0xD8, 0xFF, 0xE1, ...[(app1.length + 2) >> 8, (app1.length + 2) & 255], ...app1, 0xFF, 0xD9]);
+  assert.deepEqual(readExifDateTime(bytes.buffer), { date: '2026-11-28', time: '12:34' });
+  assert.equal(readExifDateTime(new Uint8Array([0x89, 0x50, 0x4E, 0x47]).buffer), null, 'PNG');
+  assert.equal(readExifDateTime(new Uint8Array([0xFF, 0xD8, 0xFF, 0xDA, 0, 2]).buffer), null, 'EXIF なし');
+});
+await test('記録一覧の見せ方：月ごと・お店ごと・カレンダー', () => {
+  const r = (id, date, shopId, photos = []) => ({ id, date, shopId, shopName: shopId, photos, createdAt: 0 });
+  const recs = [r('a', '2026-11-28', 's1'), r('b', '2026-11-03', 's1', ['p']), r('c', '2026-10-31', 's2'), r('d', '2026-11-28', 's3')];
+  const months = groupByMonth(recs);
+  assert.deepEqual(months.map(m => [m.label, m.records.length]), [['2026年11月', 3], ['2026年10月', 1]]);
+  const shops = groupByShop(recs);
+  assert.deepEqual(shops.map(g => [g.shopId, g.count, g.last]), [['s1', 2, '2026-11-28'], ['s3', 1, '2026-11-28'], ['s2', 1, '2026-10-31']]);
+  assert.equal(shops[0].cover.id, 'b', '写真のある記録を表紙に');
+  const weeks = calendarMonth(2026, 11, recs);
+  assert.equal(weeks[0][0].date, '2026-10-26', '月曜はじまり');
+  assert.equal(weeks.flat().find(d => d.date === '2026-11-28').records.length, 2);
+  assert.ok(weeks.every(w => w.length === 7));
+  assert.equal(weeks.flat().filter(d => d.inMonth).length, 30);
+  assert.deepEqual(VIEW_MODES, ['grid', 'list', 'shop', 'calendar']);
+});
+await test('記録の新しい項目：訪問時刻・トッピング・価格（形を整える）', () => {
+  const s = sanitizeRecord({ id: 'x', date: '2026-11-29', time: '12:05', toppings: ['味玉', '謎', 'ライス', '味玉'], price: '980' });
+  assert.equal(s.time, '12:05'); assert.deepEqual(s.toppings, ['味玉', 'ライス']); assert.equal(s.price, 980);
+  const t = sanitizeRecord({ id: 'y', date: '2026-11-29', time: '25:00', toppings: 'x', price: -5 });
+  assert.equal(t.time, ''); assert.deepEqual(t.toppings, []); assert.equal(t.price, null);
+  assert.equal(sanitizePrice(''), null); assert.equal(sanitizePrice(0), 0);
+  assert.ok(TOPPINGS.length >= 10);
+});
+await test('書き出し（版3）：行きたい店・新しい項目。版1・2も読める', async () => {
+  const b = await makeBackup({ records: [{ id: 'r', date: '2026-11-29', time: '19:00', toppings: ['海苔'], price: 1100, photos: [] }], myShops: [], genreFixes: {}, wantShops: { n5: 123 } }, async () => '');
+  const r = parseBackup(JSON.stringify(b));
+  assert.deepEqual(r.wantShops, { n5: 123 });
+  assert.equal(r.records[0].time, '19:00'); assert.deepEqual(r.records[0].toppings, ['海苔']); assert.equal(r.records[0].price, 1100);
+  const v2 = parseBackup(JSON.stringify({ app: 'ramen-junreicho', version: 2, records: [{ id: 'o', date: '2026-11-01' }] }));
+  assert.equal(v2.records[0].time, ''); assert.deepEqual(v2.records[0].toppings, []); assert.equal(v2.records[0].price, null); assert.deepEqual(v2.wantShops, {});
+});
+await test('絞り込み：行きたい・営業中・未判定・件数の数え方', () => {
+  const now = new Date(2026, 10, 30, 12, 0); // 月曜の昼
+  const shops = [
+    { id: 'a', genre: 'miso', genres: ['miso'], hours: 'Mo-Su 11:00-15:00', want: true },
+    { id: 'b', genre: 'miso', genres: ['miso'], hours: 'Mo-Su 18:00-22:00' },
+    { id: 'c', genre: 'unknown', genres: ['unknown'], hours: '' },
+  ];
+  const ids = f => filterShops(shops, f, {}, { now }).map(s => s.id).join(',');
+  assert.equal(ids({ want: true }), 'a');
+  assert.equal(ids({ openNow: true }), 'a', '営業中だけ（不明は出さない）');
+  assert.equal(ids({ openNow: true, includeUnknownHours: true }), 'a,c', '営業時間が分からない店も出す');
+  assert.equal(ids({ showUnknown: false }), 'a,b', '未判定を出さない');
+  assert.equal(ids({ genres: ['miso'] }), 'a,b');
+  assert.equal(activeFilterCount({ ...DEFAULT_FILTER }), 0);
+  assert.equal(activeFilterCount({ ...DEFAULT_FILTER, visit: 'todo', want: true, openNow: true }), 3);
 });
 
 // ---------- 絞り込み・検索・距離 ----------
@@ -356,6 +446,18 @@ await test('コードに秘密情報・CDN の読み込みが無い', () => {
     assert.doesNotMatch(t, /tile\.openstreetmap\.org/, `${f} が OSM 公式タイルを使っている`);
     assert.doesNotMatch(t, /AIza[0-9A-Za-z_-]{20,}/, `${f} に API キーらしきもの`);
   }
+});
+
+await test('デザイン v2：紺の色・絵文字が画面のコードに残っていない／アイコンは同梱', () => {
+  const files = ['src/index.html', 'src/css/style.css', 'src/privacy.html', ...fs.readdirSync(path.join(ROOT, 'src/js')).filter(f => f.endsWith('.js') && !f.startsWith('._')).map(f => `src/js/${f}`)];
+  for (const f of files) {
+    const t = fs.readFileSync(path.join(ROOT, f), 'utf8');
+    assert.doesNotMatch(t, /1F3A5F|1E3A5F/i, `${f} に紺が残っている`);
+    if (f !== 'src/privacy.html') assert.doesNotMatch(t, /[\u{1F300}-\u{1FAFF}\u{2600}-\u{26FF}]/u, `${f} に絵文字がある`);
+  }
+  const icons = fs.readFileSync(path.join(ROOT, 'src/assets/icons.svg'), 'utf8');
+  for (const id of ['map', 'list', 'soup', 'award', 'settings', 'bookmark', 'clock', 'star']) assert.match(icons, new RegExp(`<symbol id="${id}"`), id);
+  assert.ok(fs.existsSync(path.join(ROOT, 'src/assets/icons-LICENSE.txt')));
 });
 
 console.log(`\n${passed} OK / ${failed} NG`);

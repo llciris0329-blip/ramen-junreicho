@@ -68,6 +68,9 @@ adb install -r "$RJ_BUILD_DIR/app/outputs/apk/debug/app-debug.apk"
 node tools/app/emulator-check.mjs docs/screens   # 同意→地図→リスト（テストバナー）→記録保存（テスト全画面広告）→カメラ（アクティビティを保持しない）→ダークモード を操作して撮る
 ```
 
+## アイコン
+- 画面のアイコンは Lucide（ISC License）。`node tools/app/build-icons.mjs` で必要な分だけ `src/assets/icons.svg` にまとめる（npm で入る lucide-static から写す。CDN からは読まない）。
+
 ## 店舗データの作り方
 ```sh
 node tools/fetch-prefectures.mjs  # 店 → 都道府県の対応（Overpass に1回。data-work/ にあれば取り直さない）

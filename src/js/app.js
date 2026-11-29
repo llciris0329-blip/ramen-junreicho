@@ -1,12 +1,14 @@
-// らーめん巡礼帖：起動・タブ（地図／リスト／記録／図鑑）・絞り込み
-import { GENRES, COLLECTIBLE_GENRES, GENRE_BY_KEY, genreLabel } from './genres.js';
+// らーめん巡礼帖：起動・タブ（地図／リスト／わたしのラーメン帳／図鑑）・絞り込み（docs/design-v2.md）
+import { GENRES, COLLECTIBLE_GENRES, GENRE_BY_KEY, genreLabel, genreColor, genreTextColor } from './genres.js';
 import { PREFECTURES, prefFullName } from './prefectures.js';
-import { rankFor, badgesFor } from './rank.js';
+import { RANKS, rankFor, badgesFor } from './rank.js';
 import { TOKYO_STATION, formatDistance, distanceKm } from './geo.js';
-import { filterShops, sortByDistance, searchByName } from './filter.js';
+import { filterShops, sortByDistance, searchByName, activeFilterCount, DEFAULT_FILTER } from './filter.js';
+import { openStatus, OPEN_LABEL } from './hours.js';
 import { bannerWanted } from './ads-policy.js';
+import { groupByMonth, groupByShop, calendarMonth, VIEW_MODES, VIEW_LABELS } from './recordviews.js';
 import { state, saveFilter, loadShopData, loadPlaces, reloadUserData, checkRemoteShops } from './state.js';
-import { esc, toast, genreChip, shopGenreChips, genreDot, starsText, openDialog, closeTopDialog, setDialogListener, dialogOpen, photoUrl, releasePhotoUrls } from './ui.js';
+import { esc, icon, toast, genreChip, shopGenreChips, genreDot, genreBadge, starsHtml, openDialog, openSheet, closeTopDialog, setDialogListener, dialogOpen, photoUrl, releasePhotoUrls, dateShort } from './ui.js';
 import { createMap } from './map.js';
 import * as pages from './pages.js';
 
@@ -17,7 +19,9 @@ document.documentElement.classList.toggle('in-app', isNative);
 let currentTab = 'map';
 let mapView = null;
 let listLimit = 50;
+let sheetShopId = null;
 const $ = sel => document.querySelector(sel);
+const ls = { get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* 保存できない */ } } };
 
 // ---------- 広告：いまの画面に合わせて上部バナーを出す／隠す ----------
 function topScreen() { return pages.topPageType() || currentTab; }
@@ -43,17 +47,18 @@ async function locate({ quiet = false } = {}) {
   if (currentTab === 'list') renderList();
   return true;
 }
-const locationChoice = () => { try { return localStorage.getItem('rj.location'); } catch { return null; } };
-const setLocationChoice = v => { try { localStorage.setItem('rj.location', v); } catch { /* 保存できない */ } };
+const locationChoice = () => ls.get('rj.location', null);
+const setLocationChoice = v => ls.set('rj.location', v);
+const origin = () => state.me || (mapView ? mapView.center() : TOKYO_STATION);
 
 // 初回だけ：「現在地を使いますか？」の説明カード
 async function askLocationOnce() {
   if (locationChoice()) return;
   const v = await openDialog({
     title: '現在地を使いますか？',
-    html: `<p>近くのラーメン店を地図に出すために、いまいる場所を使います。現在地はこの端末の中で使うだけで、どこにも送りません。</p>
+    html: `<div class="loc-icon">${icon('map-pin')}</div><p>近くのラーメン店を地図に出すために、いまいる場所を使います。現在地はこの端末の中で使うだけで、どこにも送りません。</p>
       <p class="muted">使わない場合は東京駅のあたりを表示します。地名や駅名で地図を動かせます。</p>`,
-    buttons: [{ label: '使わない', value: 'no', cls: 'btn-outline' }, { label: '現在地を使う', value: 'yes' }],
+    buttons: [{ label: '使わない', value: 'no', cls: 'btn-outline' }, { label: '現在地を使う', value: 'yes', cls: 'btn-primary' }],
   });
   setLocationChoice(v === 'yes' ? 'yes' : 'no');
   if (v !== 'yes') return;
@@ -63,13 +68,16 @@ async function askLocationOnce() {
 }
 
 // ---------- タブ ----------
+const TITLES = { map: 'らーめん巡礼帖', list: '近くのお店', records: 'わたしのラーメン帳', zukan: '制覇図鑑' };
 export function showTab(tab) {
   currentTab = tab;
   document.querySelectorAll('.screen').forEach(s => { s.hidden = s.dataset.tab !== tab; });
   document.querySelectorAll('.tabs button').forEach(b => {
     if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
-  $('#appbar-title').textContent = { map: 'らーめん巡礼帖', list: '近くのお店', records: '一杯の記録', zukan: '制覇図鑑' }[tab];
+  $('#appbar-title').textContent = TITLES[tab];
+  $('#appbar-mark').hidden = tab !== 'map';
+  document.body.classList.toggle('has-fab', tab === 'records');
   if (tab !== 'map') closeSheet();
   if (tab === 'map' && mapView) requestAnimationFrame(() => mapView.resize());
   if (tab === 'list') renderList();
@@ -79,60 +87,104 @@ export function showTab(tab) {
 }
 
 // ---------- 絞り込み（地図とリストで共通） ----------
+const shopSource = () => (state.filter.showHidden ? state.allShops : state.shops);
+const filteredShops = () => filterShops(shopSource(), state.filter, state.summary.shopVisits);
+const unknownCount = () => filterShops(shopSource(), { ...state.filter, genres: ['unknown'] }, state.summary.shopVisits).length;
+// 件数の札・リストの見出しに出す「いまの絞り込み」の言葉
+function filterWords() {
+  const f = state.filter, w = [];
+  if (f.genres.length) w.push(f.genres.filter(g => g !== 'unknown').map(genreLabel).join('・') || '未判定');
+  if (f.visit === 'todo') w.push('まだ行ってない店'); if (f.visit === 'done') w.push('行った店');
+  if (f.want) w.push('行きたい店'); if (f.openNow) w.push('営業中');
+  return w.join('・');
+}
 function renderFilters() {
-  const { genres, visit } = state.filter;
-  const all = genres.length === 0;
-  const chips = [`<button type="button" class="chip-toggle" data-genre="" aria-pressed="${all}">すべて</button>`]
+  const { genres } = state.filter;
+  const chips = [`<button type="button" class="chip-toggle" data-genre="" aria-pressed="${genres.length === 0}">すべて</button>`]
     .concat(GENRES.map(g => `<button type="button" class="chip-toggle" data-genre="${g.key}" aria-pressed="${genres.includes(g.key)}">${genreDot(g.key)}${esc(g.label)}</button>`));
-  const seg = [['all', 'すべて'], ['todo', 'まだ'], ['done', '行った']]
-    .map(([k, l]) => `<button type="button" data-visit="${k}" aria-pressed="${visit === k}">${l}</button>`).join('');
-  const count = filteredShops().length;
-  // ジャンルで絞ったとき：ジャンルが付いていない店も多いことを知らせ、一緒に出せるようにする
-  // 「未判定」チップが選ばれている＝未判定の店も一緒に表示、と一致させる。押すたびに出す／隠すを切り替える
+  document.querySelectorAll('[data-chips]').forEach(el => { const left = el.scrollLeft; el.innerHTML = chips.join(''); el.scrollLeft = left; });
+  const count = filteredShops().length, n = activeFilterCount(state.filter);
+  document.querySelectorAll('[data-filter-badge]').forEach(b => { b.hidden = !n; b.textContent = n; });
+  const words = filterWords();
+  $('[data-count-pill]').innerHTML = `${icon('store')}<b>${count.toLocaleString()}</b>店${words ? ` ・ ${esc(words)}` : ''}`;
+  // ジャンルで絞ったときだけ：未判定の店を一緒に出す／出さないの札（「未判定」チップと同じ状態）
   let hint = '';
   const others = genres.filter(g => g !== 'unknown');
   if (others.length) {
-    const unknown = filterShops(state.shops, { genres: ['unknown'], visit }, state.summary.shopVisits).length;
-    if (genres.includes('unknown')) hint = `<button type="button" class="hint-btn" data-toggle-unknown aria-pressed="true">ジャンル未判定の店も表示中です。<u>表示しない</u></button>`;
-    else if (unknown) hint = `<button type="button" class="hint-btn" data-toggle-unknown aria-pressed="false">ジャンル未判定の店も ${unknown.toLocaleString()} 店あります（自分で付けられます）。<u>一緒に表示する</u></button>`;
+    hint = genres.includes('unknown')
+      ? '<button type="button" class="hint-pill" data-toggle-unknown aria-pressed="true">ジャンル未判定の店も表示中です。<u>表示しない</u></button>'
+      : `<button type="button" class="hint-pill" data-toggle-unknown aria-pressed="false">ジャンル未判定の店も ${unknownCount().toLocaleString()} 店あります（自分で付けられます）。<u>一緒に表示する</u></button>`;
   }
-  const html = `<div class="chip-scroll" role="group" aria-label="ジャンルで絞り込む">${chips.join('')}</div>
-    <div class="filter-row"><div class="seg" role="group" aria-label="行った・まだで絞り込む">${seg}</div>
-    <span class="filter-count">${count.toLocaleString()} 店</span></div>${hint}`;
-  document.querySelectorAll('[data-filters]').forEach(el => {
-    const scroll = el.querySelector('.chip-scroll');
-    const left = scroll ? scroll.scrollLeft : 0; // 押したあとも横の位置を保つ
-    el.innerHTML = html;
-    el.querySelector('.chip-scroll').scrollLeft = left;
+  document.querySelectorAll('[data-hint]').forEach(el => { el.innerHTML = hint; });
+}
+function setGenreChip(key) {
+  const set = new Set(state.filter.genres);
+  if (!key) set.clear(); else if (set.has(key)) set.delete(key); else set.add(key);
+  state.filter.genres = GENRES.map(x => x.key).filter(k => set.has(k));
+}
+function toggleUnknown() {
+  const on = state.filter.genres.includes('unknown');
+  state.filter.genres = GENRES.map(x => x.key).filter(k => (k === 'unknown' ? !on : state.filter.genres.includes(k)));
+}
+function applyFilter() { saveFilter(); refreshShops(); }
+
+// 絞り込みシート（下から出る）：行った／まだ／行きたい・営業中・ジャンル・未判定・非表示にした店
+async function openFilterSheet() {
+  const f = { ...DEFAULT_FILTER, ...state.filter, genres: [...state.filter.genres] };
+  const sw = (key, label, sub) => `<div class="switch-row"><div class="txt">${label}${sub ? `<small>${sub}</small>` : ''}</div><button type="button" class="switch" role="switch" data-sw="${key}" aria-checked="false" aria-label="${esc(label)}"></button></div>`;
+  const html = `
+    <p class="sheet-label">行ったかどうか</p>
+    <div class="seg" role="group" aria-label="行ったかどうか">${[['all', 'すべて'], ['todo', 'まだ'], ['done', '行った']].map(([k, l]) => `<button type="button" data-visit="${k}">${l}</button>`).join('')}</div>
+    ${sw('want', '「行きたい」の店だけ', 'お店の「行きたい」で印を付けた店')}
+    ${sw('openNow', '営業中の店だけ', 'OpenStreetMap に営業時間がある店で判断します')}
+    <div data-unknown-hours>${sw('includeUnknownHours', '営業時間が分からない店も表示する', '営業時間が登録されていない店（約8割）')}</div>
+    <p class="sheet-label">ジャンル</p>
+    <div class="chip-wrap">${GENRES.filter(g => g.key !== 'unknown').map(g => `<button type="button" class="chip-toggle" data-fgenre="${g.key}">${genreDot(g.key)}${esc(g.label)}</button>`).join('')}</div>
+    ${sw('unknownShow', '未判定の店を表示する', '名前からジャンルが分からない店')}
+    ${sw('showHidden', '非表示にした店を表示する', `閉店などで隠した店（${Object.keys(state.hiddenShops).length}店）`)}`;
+  const preview = () => filterShops(f.showHidden ? state.allShops : state.shops, f, state.summary.shopVisits).length;
+  const v = await openSheet({
+    title: '絞り込み', html,
+    buttons: [{ label: '解除する', value: 'reset', cls: 'btn-outline' }, { label: '表示する', value: 'apply', cls: 'btn-primary' }],
+    onMount: root => {
+      const sync = () => {
+        root.querySelectorAll('[data-visit]').forEach(b => b.setAttribute('aria-pressed', b.dataset.visit === f.visit));
+        root.querySelectorAll('[data-fgenre]').forEach(b => b.setAttribute('aria-pressed', f.genres.includes(b.dataset.fgenre)));
+        const unknownOn = f.genres.filter(g => g !== 'unknown').length ? f.genres.includes('unknown') : f.showUnknown;
+        const vals = { want: f.want, openNow: f.openNow, includeUnknownHours: f.includeUnknownHours, unknownShow: unknownOn, showHidden: f.showHidden };
+        root.querySelectorAll('[data-sw]').forEach(b => b.setAttribute('aria-checked', !!vals[b.dataset.sw]));
+        root.querySelector('[data-unknown-hours]').hidden = !f.openNow;
+        const apply = root.querySelector('.btn-row [data-index="1"]');
+        if (apply) apply.textContent = `${preview().toLocaleString()} 店を表示する`;
+      };
+      root.addEventListener('click', e => {
+        const vb = e.target.closest('[data-visit]'); if (vb) f.visit = vb.dataset.visit;
+        const gb = e.target.closest('[data-fgenre]');
+        if (gb) { const k = gb.dataset.fgenre; const set = new Set(f.genres); if (set.has(k)) set.delete(k); else set.add(k); f.genres = GENRES.map(x => x.key).filter(x => set.has(x)); }
+        const s = e.target.closest('[data-sw]');
+        if (s) {
+          const k = s.dataset.sw;
+          if (k === 'unknownShow') {
+            if (f.genres.filter(g => g !== 'unknown').length) { const on = f.genres.includes('unknown'); f.genres = GENRES.map(x => x.key).filter(x => (x === 'unknown' ? !on : f.genres.includes(x))); }
+            else f.showUnknown = !f.showUnknown;
+          } else f[k] = !f[k];
+        }
+        sync();
+      });
+      sync();
+    },
   });
+  if (v === 'reset') state.filter = { ...DEFAULT_FILTER };
+  else if (v === 'apply') state.filter = f;
+  else return;
+  applyFilter();
 }
-function onFilterClick(e) {
-  if (e.target.closest('[data-toggle-unknown]')) {
-    const on = state.filter.genres.includes('unknown');
-    state.filter.genres = GENRES.map(x => x.key).filter(k => (k === 'unknown' ? !on : state.filter.genres.includes(k)));
-    saveFilter();
-    refreshShops();
-    return;
-  }
-  const g = e.target.closest('[data-genre]');
-  const v = e.target.closest('[data-visit]');
-  if (!g && !v) return;
-  if (g) {
-    const key = g.dataset.genre;
-    const set = new Set(state.filter.genres);
-    if (!key) set.clear(); else if (set.has(key)) set.delete(key); else set.add(key);
-    state.filter.genres = GENRES.map(x => x.key).filter(k => set.has(k));
-  }
-  if (v) state.filter.visit = v.dataset.visit;
-  saveFilter();
-  refreshShops();
-}
-const filteredShops = () => filterShops(state.shops, state.filter, state.summary.shopVisits);
 
 // 店・記録・絞り込みが変わったとき：地図・リスト・絞り込みの表示を作り直す
 export function refreshShops() {
   renderFilters();
   if (mapView) mapView.setShops(filteredShops());
+  if (sheetShopId && !$('#shop-sheet').hidden) openShopCard(sheetShopId);
   if (currentTab === 'list') renderList();
   if (currentTab === 'records') renderRecords();
   if (currentTab === 'zukan') renderZukan();
@@ -140,40 +192,62 @@ export function refreshShops() {
 
 // ---------- 地図 ----------
 function initMap() {
-  const start = TOKYO_STATION;
   try {
     mapView = createMap($('#map'), {
-      center: start, zoom: 14,
-      onShopClick: id => openSheet(id),
-      onError: () => showMapMessage('地図の背景を読み込めませんでした。通信を確かめてください（リストと記録は使えます）'),
+      center: TOKYO_STATION, zoom: 14,
+      onShopClick: id => openShopCard(id),
+      onError: () => showMapMessage(),
     });
     mapView.setShops(filteredShops());
   } catch (e) {
     console.warn('地図を作れませんでした：', e && e.message);
-    showMapMessage('この端末では地図を表示できませんでした。リストから探せます');
+    showMapMessage('この端末では地図を表示できませんでした');
   }
 }
-function showMapMessage(text) {
+function showMapMessage(title = '地図の背景を読み込めませんでした') {
   const el = $('#map-message');
-  el.textContent = text;
+  el.innerHTML = `<h3>${esc(title)}</h3><p class="muted">リストと記録は使えます</p><button type="button" class="btn btn-outline" data-goto-tab="list">リストを見る</button>`;
   el.hidden = false;
-  setTimeout(() => { el.hidden = true; }, 6000);
+  setTimeout(() => { el.hidden = true; }, 8000);
 }
-function openSheet(id) {
+// 店の営業時間の行（営業中／準備中／営業時間不明）
+export function openLine(shop, { full = false } = {}) {
+  const st = openStatus(shop.hours);
+  const hours = shop.hours ? esc(full ? shop.hours : shop.hours.length > 22 ? `${shop.hours.slice(0, 21)}…` : shop.hours) : '';
+  return `<span class="open-${st}">${OPEN_LABEL[st]}</span>${hours && st !== 'unknown' ? ` ${hours}` : ''}`;
+}
+function visitedLine(shop) {
+  if (!shop.visits) return '';
+  const last = state.records.filter(r => r.shopId === shop.id).map(r => r.date).sort().pop();
+  return `<div class="visited-line"><span class="ck-dot">${icon('check')}</span>${shop.visits}回行った${last ? `（最後 ${dateShort(last)}）` : ''}</div>`;
+}
+export function shopCardHtml(shop, { sheet = true } = {}) {
+  const km = distanceKm(origin(), shop);
+  return `${sheet ? '<div class="handle" aria-hidden="true"></div>' : ''}
+    <div class="sheet-top"><h2 class="shop-name">${esc(shop.name)}</h2>
+      <button type="button" class="icon-btn want-btn" data-action="toggle-want" data-id="${esc(shop.id)}" aria-pressed="${shop.want}" aria-label="行きたい">${icon('bookmark')}</button>
+      ${sheet ? `<button type="button" class="icon-btn sheet-close" data-action="close-sheet" aria-label="閉じる">${icon('x')}</button>` : ''}</div>
+    <div class="tags" style="margin-top:6px">${shopGenreChips(shop, { guess: !shop.fixed && !shop.mine })}
+      ${shop.genre === 'unknown' ? `<button type="button" class="btn btn-text" data-action="fix-genre" data-id="${esc(shop.id)}">ジャンルを付ける</button>` : ''}</div>
+    <div class="meta"><span>${icon('map-pin')}${esc([prefFullName(shop.pref), formatDistance(km)].filter(Boolean).join('・'))}</span><span>${icon('clock')}${openLine(shop)}</span>
+      ${shop.want ? `<span style="color:var(--brand);font-weight:700">${icon('bookmark')}行きたい</span>` : ''}</div>
+    ${visitedLine(shop)}`;
+}
+function openShopCard(id) {
   const shop = state.shopById.get(id);
   if (!shop) return;
+  sheetShopId = id;
   const sheet = $('#shop-sheet');
-  sheet.innerHTML = `<button type="button" class="icon-btn sheet-close" data-action="close-sheet" aria-label="閉じる">×</button>
-    ${pages.shopSummaryHtml(shop)}
-    <div class="btn-row" style="margin-top:12px">
-      <button type="button" class="btn btn-accent" data-action="record-shop" data-id="${esc(shop.id)}">記録する</button>
-      <button type="button" class="btn btn-outline" data-action="route" data-id="${esc(shop.id)}">ルート</button>
-      <button type="button" class="btn btn-outline" data-action="shop-detail" data-id="${esc(shop.id)}">詳細</button>
-    </div>
-    ${shop.mine ? '' : `<button type="button" class="link-btn" data-action="hide-shop" data-id="${esc(shop.id)}">この店を非表示にする（閉店など）</button>`}`;
+  sheet.innerHTML = `${shopCardHtml(shop)}
+    <div class="sheet-actions">
+      <button type="button" class="btn btn-primary" data-action="record-shop" data-id="${esc(shop.id)}">${icon('plus')}記録する</button>
+      <button type="button" class="btn btn-outline" data-action="route" data-id="${esc(shop.id)}">${icon('navigation')}ルート</button>
+      <button type="button" class="btn btn-outline" data-action="shop-detail" data-id="${esc(shop.id)}">詳しく</button>
+    </div>`;
   sheet.hidden = false;
+  if (mapView) mapView.setSelected(shop);
 }
-function closeSheet() { const s = $('#shop-sheet'); if (s) s.hidden = true; }
+function closeSheet() { const s = $('#shop-sheet'); if (s) s.hidden = true; sheetShopId = null; if (mapView) mapView.setSelected(null); }
 
 // 検索（店名・地名・駅名）
 let suggestTimer = null;
@@ -183,20 +257,19 @@ async function updateSuggest() {
   if (!q) { box.hidden = true; return; }
   const places = await loadPlaces();
   // 同じ名前（チェーン店・同名の駅）が並んでも見分けられるよう、近い順にして都道府県と距離を添える
-  const origin = listOrigin().pos;
-  const near = (hits, n) => sortByDistance(hits, origin).slice(0, n);
-  const shopHits = near(searchByName(state.shops, q, s => s.name, 40), 6);
+  const pos = origin();
+  const shopHits = sortByDistance(searchByName(state.shops, q, s => s.name, 40), pos).slice(0, 6);
   // 地名・駅は名前の合い方の順（同じ名前の駅は近い順）、店は近い順
   const found = searchByName(places, q, p => p.name, 30);
   const rankOf = new Map();
   found.forEach((p, i) => { if (!rankOf.has(p.name)) rankOf.set(p.name, i); });
-  const placeHits = found.map(p => ({ shop: p, km: distanceKm(origin, p) }))
+  const placeHits = found.map(p => ({ shop: p, km: distanceKm(pos, p) }))
     .sort((a, b) => rankOf.get(a.shop.name) - rankOf.get(b.shop.name) || a.km - b.km).slice(0, 6);
   const items = placeHits.map(({ shop: p, km }) => ({ kind: p.kind === 's' ? '駅' : '地名', name: p.name, sub: formatDistance(km), lat: p.lat, lon: p.lon, zoom: 14 }))
     .concat(shopHits.map(({ shop: s, km }) => ({ kind: genreLabel(s.genre), name: s.name, sub: [prefFullName(s.pref), formatDistance(km)].filter(Boolean).join('・'), lat: s.lat, lon: s.lon, zoom: 16, id: s.id })));
   box.innerHTML = items.length
     ? items.map((it, i) => `<li><button type="button" data-suggest="${i}"><span class="kind">${esc(it.kind)}</span><span class="sug-name">${esc(it.name)}</span><span class="sug-sub">${esc(it.sub)}</span></button></li>`).join('')
-    : '<li class="empty" style="padding:12px">見つかりませんでした</li>';
+    : `<li class="empty"><h3>「${esc(q)}」は見つかりませんでした</h3><p>店名の一部や、駅名・地名でも探せます</p><button type="button" class="btn btn-outline" data-action="add-shop">自分で店を追加する</button></li>`;
   box._items = items;
   box.hidden = false;
 }
@@ -207,99 +280,193 @@ function pickSuggest(i) {
   box.hidden = true;
   $('#map-search').blur();
   if (mapView) mapView.flyTo(it, it.zoom);
-  if (it.id) setTimeout(() => openSheet(it.id), 300);
+  if (it.id) setTimeout(() => openShopCard(it.id), 300);
 }
 
 // ---------- リスト ----------
 function listOrigin() {
   if (state.me) return { pos: state.me, label: '現在地から近い順' };
-  if (mapView) return { pos: mapView.center(), label: '地図の中心から近い順（「現在地へ」で現在地から）' };
+  if (mapView) return { pos: mapView.center(), label: '地図の中心から近い順' };
   return { pos: TOKYO_STATION, label: '東京駅から近い順' };
+}
+export function shopRowHtml(shop, km, { attr = 'data-action="shop-detail"' } = {}) {
+  const gs = shop.genres || [shop.genre];
+  const badge = `${genreBadge(gs[0], { size: 40 })}`.replace('</span>', `${shop.visits ? `<span class="ck">${icon('check')}</span>` : ''}</span>`);
+  return `<li><button type="button" class="shop-row" ${attr} data-id="${esc(shop.id)}">${badge}
+    <div class="shop-row-main"><div class="shop-row-name">${shop.want ? `${icon('bookmark', 's18')} ` : ''}${esc(shop.name)}</div>
+      <div class="shop-row-sub">${esc([gs.map(genreLabel).join('・'), prefFullName(shop.pref), shop.mine ? '自分で追加' : ''].filter(Boolean).join('・'))}</div></div>
+    <div class="shop-row-right">${km != null ? `<div class="dist">${formatDistance(km)}</div>` : ''}${shop.visits ? `<div class="cnt">${shop.visits}回</div>` : ''}</div>
+  </button></li>`;
 }
 function renderList() {
   const { pos, label } = listOrigin();
-  const sorted = sortByDistance(filteredShops(), pos);
-  $('#list-origin').textContent = label;
-  const rows = sorted.slice(0, listLimit).map(({ shop, km }) => `<li><button type="button" class="shop-row" data-action="shop-detail" data-id="${esc(shop.id)}">
-      <div class="shop-row-main"><div class="shop-row-name">${esc(shop.name)}</div>
-        <div class="shop-row-sub">${shopGenreChips(shop)}<span>${formatDistance(km)}</span>${shop.mine ? '<span>自分で追加</span>' : ''}</div></div>
-      ${shop.visits ? `<span class="visit-badge">✓ ${shop.visits}回</span>` : ''}
-    </button></li>`);
-  $('#shop-list').innerHTML = rows.length ? rows.join('') : '<li class="empty">条件に合うお店がありません。絞り込みを変えてみてください</li>';
+  const q = $('#list-search').value.trim();
+  const base = q ? searchByName(filteredShops(), q, s => s.name, 100000) : filteredShops();
+  const sorted = sortByDistance(base, pos);
+  $('#list-origin').textContent = `${label}・${sorted.length.toLocaleString()} 店${filterWords() ? `（${filterWords()}）` : ''}`;
+  $('#shop-list').innerHTML = sorted.length ? sorted.slice(0, listLimit).map(({ shop, km }) => shopRowHtml(shop, km)).join('')
+    : `<li class="empty">${icon('search')}<h3>条件に合うお店がありません</h3><p>ジャンルや「まだ／行った」を変えてみてください</p><button type="button" class="btn btn-outline" data-action="reset-filter">絞り込みを解除する</button></li>`;
   $('#list-more').hidden = sorted.length <= listLimit;
 }
 
-// ---------- 記録 ----------
+// ---------- わたしのラーメン帳（記録一覧） ----------
+let calYM = null; // カレンダーで見ている月 [年, 月]
+const viewMode = () => { const v = ls.get('rj.recordsView', 'grid'); return VIEW_MODES.includes(v) ? v : 'grid'; };
+const VIEW_ICONS = { grid: 'layout-grid', list: 'rows-3', shop: 'store', calendar: 'calendar-days' };
+function photoBox(r, { count = true, tag = true } = {}) {
+  const photo = r && r.photos && r.photos[0] instanceof Blob ? `<img src="${photoUrl(r.photos[0])}" alt="" loading="lazy">`
+    : `<div class="noimg" style="color:${genreColor(r.genre)}">${icon('soup')}<span style="color:var(--ink)">${esc(r.menu || '写真なし')}</span></div>`;
+  return `<div class="rec-photo">${photo}${tag ? genreChip(r.genre) : ''}${count && r.photos && r.photos.length > 1 ? `<span class="count">${icon('images')}${r.photos.length}</span>` : ''}</div>`;
+}
+const recWhen = r => `${dateShort(r.date)}${r.time ? ` ${r.time}` : ''}`;
 function renderRecords() {
   releasePhotoUrls(state.records.flatMap(r => r.photos || []));
-  const list = $('#record-list');
-  if (!state.records.length) {
-    list.innerHTML = '<li class="empty">まだ記録がありません。<br>「＋ 記録する」から、食べた一杯を残しましょう</li>';
+  const root = $('#records');
+  const recs = state.records, s = state.summary;
+  if (!recs.length) {
+    root.innerHTML = `<div class="empty" style="margin-top:32px">${icon('soup')}<h3>最初の一杯を記録しよう</h3><p>写真・好み・点数を残すと、あなたのラーメン帳ができていきます</p>
+      <button type="button" class="btn btn-primary" data-action="new-record">${icon('plus')}記録する</button><button type="button" class="btn btn-text" data-goto-tab="map">近くのお店を探す</button></div>`;
     return;
   }
-  list.innerHTML = state.records.map(r => {
-    let thumb = '<span class="record-thumb" aria-hidden="true">🍜</span>';
-    if (r.photos && r.photos[0] instanceof Blob) {
-      thumb = `<img class="record-thumb" src="${photoUrl(r.photos[0])}" alt="">`;
-    }
-    return `<li><button type="button" class="record-card" data-action="edit-record" data-id="${esc(r.id)}">${thumb}
-      <div class="record-main"><div class="record-shop">${esc(r.shopName || '（店名なし）')}</div>
-      <div class="record-sub">${genreChip(r.genre)}<span class="stars" aria-label="星${r.stars}">${starsText(r.stars)}</span><span>${esc(r.date)}</span></div>
-      ${r.menu ? `<div class="muted" style="font-size:14px">${esc(r.menu)}</div>` : ''}</div></button></li>`;
-  }).join('');
+  const mode = viewMode();
+  const head = `<div class="rec-summary"><div class="big">${s.total}<small>杯</small></div>
+    <div class="detail">${s.shopCount} 店・${s.genresDone.length} ジャンル<br>${s.prefs.size} 都道府県</div>
+    <div class="view-switch" role="group" aria-label="並べ方">${VIEW_MODES.map(m => `<button type="button" data-view="${m}" aria-pressed="${m === mode}" aria-label="${VIEW_LABELS[m]}" title="${VIEW_LABELS[m]}">${icon(VIEW_ICONS[m])}</button>`).join('')}</div></div>`;
+  const notice = ls.get('rj.storageNoticeClosed', '') ? '' : `<div class="card notice">${icon('smartphone')}<div class="txt">記録と写真は<b>この端末の中だけ</b>に保存されています。機種変更の前に書き出してください。<br>
+    <button type="button" class="btn btn-text" data-action="open-settings">保存場所とバックアップ ›</button></div>
+    <button type="button" class="icon-btn" data-action="close-notice" aria-label="閉じる">${icon('x')}</button></div>`;
+  let body = '';
+  if (mode === 'grid' || mode === 'list') {
+    body = groupByMonth(recs).map(g => `<h2 class="month-head">${esc(g.label)}<small>${g.records.length}杯</small></h2>
+      ${mode === 'grid'
+        ? `<div class="rec-grid">${g.records.map(r => `<button type="button" class="rec-tile" data-action="record-detail" data-id="${esc(r.id)}">${photoBox(r)}
+            <div class="name">${esc(r.shopName || '（店名なし）')}</div><div class="when">${esc(recWhen(r))}${r.stars ? ` ${icon('star', 'fill')}${r.stars}` : ' 未評価'}</div></button>`).join('')}</div>`
+        : `<div class="rec-rows">${g.records.map(r => `<button type="button" class="rec-row" data-action="record-detail" data-id="${esc(r.id)}">${photoBox(r, { count: false, tag: false })}
+            <div class="main"><div class="name">${esc(r.shopName || '（店名なし）')}</div><div class="line2">${genreChip(r.genre)}${starsHtml(r.stars)}<span>${esc(recWhen(r))}</span></div>
+            ${r.menu ? `<div class="sub">${esc(r.menu)}</div>` : ''}</div></button>`).join('')}</div>`}`).join('');
+  } else if (mode === 'shop') {
+    body = `<h2 class="month-head">お店ごと<small>${s.shopCount}店</small></h2><div class="rec-rows">${groupByShop(recs).map(g => {
+      const r = g.cover || g.records[0];
+      return `<button type="button" class="rec-row" ${g.shopId && state.shopById.has(g.shopId) ? `data-action="shop-detail" data-id="${esc(g.shopId)}"` : `data-action="record-detail" data-id="${esc(g.records[0].id)}"`}>${photoBox(r, { count: false, tag: false })}
+        <div class="main"><div class="name">${esc(g.shopName || '（店名なし）')}</div><div class="line2"><span style="color:var(--accent-text);font-weight:700">${g.count}回</span><span>最後 ${esc(dateShort(g.last))}</span></div></div></button>`;
+    }).join('')}</div>`;
+  } else {
+    if (!calYM) { const d = (recs[0].date || '').split('-').map(Number); calYM = d[0] ? [d[0], d[1]] : [new Date().getFullYear(), new Date().getMonth() + 1]; }
+    const [y, m] = calYM;
+    const weeks = calendarMonth(y, m, recs);
+    const monthCount = recs.filter(r => r.date.startsWith(`${y}-${String(m).padStart(2, '0')}`)).length;
+    body = `<div class="cal"><div class="cal-head"><button type="button" class="icon-btn" data-cal="-1" aria-label="前の月">${icon('chevron-left')}</button>
+      <h3>${y}年${m}月 <small class="sub">${monthCount}杯</small></h3><button type="button" class="icon-btn" data-cal="1" aria-label="次の月">${icon('chevron-right')}</button></div>
+      <div class="cal-grid">${['月', '火', '水', '木', '金', '土', '日'].map(w => `<div class="cal-wd">${w}</div>`).join('')}
+      ${weeks.flat().map(d => {
+        const r = d.records[0];
+        const inner = r ? (r.photos && r.photos[0] instanceof Blob ? `<img src="${photoUrl(r.photos[0])}" alt="">` : `<span class="bowl">${icon('soup')}</span>`) : '';
+        return `<button type="button" class="cal-day${d.inMonth ? '' : ' out'}${r ? ' has' : ''}" ${r ? `data-cal-day="${d.date}"` : 'tabindex="-1"'} aria-label="${d.date}${r ? ` ${d.records.length}杯` : ''}"><span class="d">${d.day}</span>${inner}${d.records.length > 1 ? `<span class="n">${d.records.length}</span>` : ''}</button>`;
+      }).join('')}</div></div>`;
+  }
+  root.innerHTML = head + notice + body;
+}
+async function openCalendarDay(date) {
+  const list = state.records.filter(r => r.date === date);
+  if (list.length === 1) return pages.openRecordDetail(list[0].id);
+  const v = await openSheet({ title: `${dateShort(date)}の記録`, html: `<div class="rec-rows" style="padding:0">${list.map(r => `<button type="button" class="rec-row" data-value="${esc(r.id)}">${photoBox(r, { count: false, tag: false })}<div class="main"><div class="name">${esc(r.shopName)}</div><div class="line2">${genreChip(r.genre)}${starsHtml(r.stars)}</div></div></button>`).join('')}</div>` });
+  if (v) pages.openRecordDetail(v);
 }
 
 // ---------- 図鑑 ----------
+// 現在地の近く（3km）にある、そのジャンルの店の数（現在地が無いときは null）
+function nearCount(key) {
+  if (!state.me) return null;
+  return state.shops.filter(s => (s.genres || [s.genre]).includes(key) && distanceKm(state.me, s) <= 3).length;
+}
+const prefShort = name => (name === '北海道' ? name : name.slice(0, 2));
 function renderZukan() {
   const s = state.summary;
   const { rank, next, toNext } = rankFor(s.total);
   const prevMin = rank ? rank.min : 0;
   const pct = next ? Math.round((s.total - prevMin) / (next.min - prevMin) * 100) : 100;
-  const rankHtml = `<section class="card" aria-label="番付">
-    <h2>いまの番付</h2>
-    <div class="rank-name">${rank ? esc(rank.name) : '番付外'}</div>
-    <div>これまで <strong>${s.total}</strong> 杯</div>
-    ${next ? `<div class="muted">次の「${esc(next.name)}」まで あと ${toNext} 杯</div><div class="progress" aria-hidden="true"><span style="width:${pct}%"></span></div>` : '<div>最高位です。おめでとうございます！</div>'}
-  </section>`;
+  const idx = rank ? RANKS.indexOf(rank) : -1;
+  const badges = badgesFor(s);
+  const rankHtml = `<section class="rank-card" aria-label="番付"><div class="row"><div><div class="lbl">いまの番付</div><div class="rank">${rank ? esc(rank.name) : '番付外'}</div></div>
+      <div class="cups">これまで<br><b>${s.total}</b> 杯・<b>${s.shopCount}</b> 店</div></div>
+    <div class="bar" aria-hidden="true"><span style="width:${pct}%"></span></div>
+    <div class="next">${next ? `次の「${esc(next.name)}」まで あと ${toNext} 杯` : '最高位です。おめでとうございます！'}</div>
+    <div class="steps" aria-hidden="true">${RANKS.map((r, i) => `<span class="${i < idx ? 'done' : i === idx ? 'now' : ''}"></span>`).join('')}</div>
+    ${s.total ? '' : `<p style="margin-top:8px">1杯記録すると「序ノ口」です</p><button type="button" class="btn" data-action="new-record">${icon('plus')}記録する</button>`}</section>`;
+  const stat = (k, ic, v, of, target) => `<button type="button" class="stat" data-scroll="${target}"><div class="k">${icon(ic)}${k}</div><div class="v">${v}${of ? `<small>/${of}</small>` : ''}</div></button>`;
+  const statsHtml = `<div class="stats">${stat('ジャンル', 'soup', s.genresDone.length, COLLECTIBLE_GENRES.length, 'z-genre')}${stat('都道府県', 'map-pin', s.prefs.size, 47, 'z-pref')}
+    ${stat('店', 'store', s.shopCount, '', 'z-pref')}${stat('バッジ', 'medal', badges.filter(b => b.earned).length, badges.length, 'z-badge')}</div>`;
+  const left = COLLECTIBLE_GENRES.length - s.genresDone.length;
   const genreCards = COLLECTIBLE_GENRES.map(key => {
-    const g = GENRE_BY_KEY[key], n = s.genreCounts[key] || 0;
-    return `<div class="genre-card${n ? '' : ' locked'}"><div class="g-name">${genreDot(key)}${esc(g.label)}</div>
-      <p class="g-note">${esc(g.note)}</p><div class="g-count">${n ? `${n} 杯` : 'まだ'}</div></div>`;
+    const g = GENRE_BY_KEY[key], n = s.genreCounts[key] || 0, near = n ? null : nearCount(key);
+    return `<button type="button" class="genre-card${n ? '' : ' locked'}" data-genre-card="${key}">${genreBadge(key, { size: 44, done: n > 0 })}
+      <div><div class="gname">${esc(g.label)}</div><div class="gcount">${n ? `${n}杯` : `まだ${near != null ? `・近くに${near}店` : ''}`}</div></div></button>`;
   }).join('');
-  const genreHtml = `<section class="card" aria-label="ジャンル図鑑"><h2>ジャンル図鑑 ${s.genresDone.length}/${COLLECTIBLE_GENRES.length}</h2>
-    <div class="genre-grid">${genreCards}</div>
-    ${s.allGenres ? '<div class="title-badge">称号：全ジャンル制覇</div>' : '<p class="muted" style="margin:8px 0 0">10ジャンルすべて食べると称号「全ジャンル制覇」</p>'}</section>`;
+  const genreHtml = `<section id="z-genre" aria-label="ジャンル図鑑"><div class="sec-head"><h2>ジャンル図鑑</h2><span class="note${left ? '' : ' done'}">${left ? `あと${left}つで「全ジャンル制覇」` : '全ジャンル制覇！'}</span></div>
+    <div class="genre-grid">${genreCards}</div></section>`;
   const rows = Math.max(...PREFECTURES.map(p => p.y)) + 1;
-  const tiles = PREFECTURES.map(p => `<div class="pref-tile${s.prefs.has(p.code) ? ' done' : ''}" style="grid-column:${p.x + 1};grid-row:${p.y + 1}" title="${esc(p.name)}">${esc(p.name)}</div>`).join('');
-  const prefHtml = `<section class="card" aria-label="都道府県の制覇"><h2>都道府県の制覇 ${s.prefs.size}/47</h2>
-    <div class="pref-map" style="grid-template-rows:repeat(${rows},auto)">${tiles}</div>
-    <p class="muted" style="margin:0;font-size:14px">食べた都道府県に色が付きます（記録したお店の場所で数えます）</p></section>`;
-  const badges = badgesFor(s).map(b => `<li class="badge${b.earned ? ' earned' : ''}"><span class="b-mark" aria-hidden="true">${b.earned ? '🏅' : '・'}</span>${esc(b.label)}${b.earned ? '' : '<span class="muted">（まだ）</span>'}</li>`).join('');
-  const badgeHtml = `<section class="card" aria-label="バッジ"><h2>バッジ</h2><ul class="badge-list">${badges}</ul></section>`;
-  $('#zukan').innerHTML = rankHtml + genreHtml + prefHtml + badgeHtml;
+  const tiles = PREFECTURES.map(p => `<div class="pref-tile${s.prefs.has(p.code) ? ' done' : ''}" style="grid-column:${p.x + 1};grid-row:${p.y + 1}${p.code === 1 ? ';font-size:11px' : ''}" title="${esc(prefFullName(p.code))}${s.prefShopCounts[p.code] ? ` ${s.prefShopCounts[p.code]}店` : ''}">${esc(prefShort(p.name))}</div>`).join('');
+  const top = Object.entries(s.prefShopCounts).sort((a, b) => b[1] - a[1] || (s.prefCups[b[0]] || 0) - (s.prefCups[a[0]] || 0)).slice(0, 5);
+  const prefHtml = `<section id="z-pref" aria-label="都道府県の制覇"><div class="sec-head"><h2>都道府県の制覇</h2><span class="note">${s.prefs.size}/47・${s.shopCount}店</span></div>
+    <div class="card" style="padding:12px"><div class="pref-map" style="grid-template-rows:repeat(${rows},auto)">${tiles}</div>
+    ${top.length ? `<ul class="pref-top">${top.map(([code, n]) => `<li><span>${esc(prefFullName(Number(code)))}</span><span><b>${n}</b>店（${s.prefCups[code] || 0}杯）</span></li>`).join('')}</ul>` : '<p class="sub">記録したお店の場所で数えます</p>'}</div></section>`;
+  const badgeHtml = `<section id="z-badge" aria-label="バッジ"><div class="sec-head"><h2>バッジ</h2><span class="note">${badges.filter(b => b.earned).length}/${badges.length}</span></div>
+    <ul class="badge-grid">${badges.map(b => `<li class="badge${b.earned ? ' earned' : ''}"><span class="b-ic">${icon(b.icon)}</span><span class="b-name">${esc(b.label)}</span><span class="b-left">${b.earned ? '取った！' : esc(b.left)}</span></li>`).join('')}</ul></section>`;
+  $('#zukan').innerHTML = rankHtml + statsHtml + genreHtml + prefHtml + badgeHtml;
+}
+// ジャンルのシート：ひとこと・自分の記録・このジャンルの店を地図で探す
+async function openGenreSheet(key) {
+  const g = GENRE_BY_KEY[key];
+  const mine = state.records.filter(r => r.genre === key);
+  const v = await openSheet({
+    title: g.label,
+    html: `<div class="card-row" style="margin:8px 0 12px">${genreBadge(key, { size: 56 })}<p>${esc(g.note)}</p></div>
+      ${mine.length ? `<p class="sheet-label">自分の記録（${mine.length}杯）</p><div class="photo-strip">${mine.map(r => `<button type="button" data-value="rec:${esc(r.id)}" aria-label="${esc(r.shopName)}">${r.photos && r.photos[0] instanceof Blob ? `<img src="${photoUrl(r.photos[0])}" alt="">` : icon('soup')}</button>`).join('')}</div>` : '<p class="muted">まだ食べていません。</p>'}`,
+    buttons: [{ label: 'このジャンルの店を地図で探す', value: 'map', cls: 'btn-primary', icon: 'map' }],
+  });
+  if (v === 'map') { state.filter.genres = [key]; applyFilter(); pages.closeAllPages(); showTab('map'); }
+  else if (v && v.startsWith('rec:')) pages.openRecordDetail(v.slice(4));
 }
 
 // ---------- 画面の操作をまとめて受ける ----------
-function onClick(e) {
-  const tabBtn = e.target.closest('.tabs button[data-tab]');
-  if (tabBtn) { pages.closeAllPages(); return showTab(tabBtn.dataset.tab); }
-  if (e.target.closest('[data-filters]')) return onFilterClick(e);
+async function onClick(e) {
+  const tabBtn = e.target.closest('.tabs button[data-tab], [data-goto-tab]');
+  if (tabBtn) { pages.closeAllPages(); return showTab(tabBtn.dataset.tab || tabBtn.dataset.gotoTab); }
+  if (e.target.closest('[data-open-filter]')) return openFilterSheet();
+  const chip = e.target.closest('[data-chips] [data-genre]');
+  if (chip) { setGenreChip(chip.dataset.genre); return applyFilter(); }
+  if (e.target.closest('[data-toggle-unknown]')) { toggleUnknown(); return applyFilter(); }
   const sug = e.target.closest('[data-suggest]');
   if (sug) return pickSuggest(Number(sug.dataset.suggest));
   const ext = e.target.closest('a[data-external]');
   if (ext) { e.preventDefault(); return openExternal(ext.href); }
+  const view = e.target.closest('[data-view]');
+  if (view) { ls.set('rj.recordsView', view.dataset.view); return renderRecords(); }
+  const cal = e.target.closest('[data-cal]');
+  if (cal) { let [y, m] = calYM; m += Number(cal.dataset.cal); if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; } calYM = [y, m]; return renderRecords(); }
+  const day = e.target.closest('[data-cal-day]');
+  if (day) return openCalendarDay(day.dataset.calDay);
+  const gc = e.target.closest('[data-genre-card]');
+  if (gc) return openGenreSheet(gc.dataset.genreCard);
+  const sc = e.target.closest('[data-scroll]');
+  if (sc) { const t = document.getElementById(sc.dataset.scroll); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); return undefined; }
   const act = e.target.closest('[data-action]');
-  if (!act) return;
+  if (!act) return undefined;
   const id = act.dataset.id;
   switch (act.dataset.action) {
     case 'close-sheet': return closeSheet();
     case 'shop-detail': return pages.openShop(id);
     case 'record-shop': return pages.openRecordEdit({ shopId: id });
+    case 'new-record': return pages.openShopPick({});
     case 'route': return openRoute(state.shopById.get(id));
-    case 'edit-record': return pages.openRecordEdit({ recordId: id });
-    case 'add-shop': return pages.openShopAdd({});
+    case 'record-detail': return pages.openRecordDetail(id);
+    case 'add-shop': $('#map-suggest').hidden = true; return pages.openShopAdd({});
     case 'hide-shop': return pages.hideShop(id).then(ok => { if (ok) closeSheet(); });
-    case 'fix-genre': return pages.fixGenreById(id).then(ok => { if (ok && !$('#shop-sheet').hidden) openSheet(id); });
+    case 'fix-genre': return pages.fixGenreById(id);
+    case 'toggle-want': return pages.toggleWant(id);
+    case 'reset-filter': state.filter = { ...DEFAULT_FILTER }; return applyFilter();
+    case 'open-settings': return pages.openSettings();
+    case 'close-notice': ls.set('rj.storageNoticeClosed', '1'); return renderRecords();
     default: return undefined;
   }
 }
@@ -315,31 +482,33 @@ export function openRoute(shop) {
   openExternal(`https://www.google.com/maps/dir/?api=1&destination=${shop.lat},${shop.lon}`);
 }
 
-// Android の戻るボタン：ダイアログ → 候補 → 重ねたページ → 店カード → 地図タブ → 終了
+// Android の戻るボタン：ダイアログ・シート → 候補 → 重ねたページ → 店カード → 地図タブ → 終了
 function onBack() {
   if (closeTopDialog()) return;
   const box = $('#map-suggest');
   if (!box.hidden) { box.hidden = true; return; }
   if (pages.closeTopPage()) return;
   const sheet = $('#shop-sheet');
-  if (!sheet.hidden) { sheet.hidden = true; return; }
+  if (!sheet.hidden) { closeSheet(); return; }
   if (currentTab !== 'map') { showTab('map'); return; }
   native.exitApp();
 }
 
 // ---------- 起動 ----------
 async function start() {
-  pages.init({ native, isNative, refreshShops, showTab, updateBanner, currentScreen: topScreen, openExternal, openRoute, locate, currentPos: () => state.me || (mapView ? mapView.center() : TOKYO_STATION) });
+  pages.init({ native, isNative, refreshShops, showTab, updateBanner, currentScreen: topScreen, openExternal, openRoute, locate, currentPos: origin, shopCardHtml, shopRowHtml, openLine });
   document.addEventListener('click', onClick);
   $('#menu-btn').addEventListener('click', () => pages.openSettings());
   $('#locate-btn').addEventListener('click', () => { setLocationChoice('yes'); locate(); });
   $('#fab-record').addEventListener('click', () => pages.openShopPick({}));
   $('#list-more').addEventListener('click', () => { listLimit += 50; renderList(); });
+  let listTimer = null;
+  $('#list-search').addEventListener('input', () => { clearTimeout(listTimer); listTimer = setTimeout(() => { listLimit = 50; renderList(); }, 200); });
   const search = $('#map-search');
   search.addEventListener('input', () => { clearTimeout(suggestTimer); suggestTimer = setTimeout(updateSuggest, 150); });
   search.addEventListener('focus', () => { loadPlaces(); if (search.value.trim()) updateSuggest(); });
   search.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); updateSuggest().then(() => pickSuggest(0)); } });
-  document.addEventListener('pointerdown', e => { if (!e.target.closest('.map-tools')) $('#map-suggest').hidden = true; });
+  document.addEventListener('pointerdown', e => { if (!e.target.closest('.search-row')) $('#map-suggest').hidden = true; });
   if (native) native.onBackButton(onBack);
   // プライバシーポリシー（アプリの中の枠）からの「このリンクを開いて」
   window.addEventListener('message', e => {
