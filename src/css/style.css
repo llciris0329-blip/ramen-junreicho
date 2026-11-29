@@ -434,3 +434,7 @@ small.opt { font-weight: 500; }
 .sheet-top .shop-name { padding-top: 10px; } /* しおり・閉じるボタン（48px）の真ん中と店名の1行目をそろえる */
 /* ダークモードの地図の出典の帯（白いと暗い地図の上で目立つため） */
 @media (prefers-color-scheme: dark) { .map-credit { background: rgba(26, 20, 18, .85); color: #D8CFC8; } }
+.break-all { word-break: break-all; }
+/* 入力の誤り（価格など）：その場で知らせる */
+.field-error { margin-top: 6px; color: var(--brand-text); font-size: 15px; font-weight: 700; }
+.input.invalid { border-color: var(--brand-text); }

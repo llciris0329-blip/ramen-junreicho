@@ -486,16 +486,27 @@ export function openRoute(shop) {
   openExternal(`https://www.google.com/maps/dir/?api=1&destination=${shop.lat},${shop.lon}`);
 }
 
-// Android の戻るボタン：ダイアログ・シート → 候補 → 重ねたページ → 店カード → 地図タブ → 終了
-function onBack() {
-  if (closeTopDialog()) return;
+// 戻る：ダイアログ・シート → 候補 → 重ねたページ → 店カード → 地図タブ の順に1つ閉じる。閉じるものが無ければ false
+function goBackInApp() {
+  if (closeTopDialog()) return true;
   const box = $('#map-suggest');
-  if (!box.hidden) { box.hidden = true; return; }
-  if (pages.closeTopPage()) return;
+  if (!box.hidden) { box.hidden = true; return true; }
+  if (pages.closeTopPage()) return true;
   const sheet = $('#shop-sheet');
-  if (!sheet.hidden) { closeSheet(); return; }
-  if (currentTab !== 'map') { showTab('map'); return; }
-  native.exitApp();
+  if (!sheet.hidden) { closeSheet(); return true; }
+  if (currentTab !== 'map') { showTab('map'); return true; }
+  return false;
+}
+// Android の戻るボタン：アプリの中で戻れなければ終了
+function onBack() { if (!goBackInApp()) native.exitApp(); }
+// Web 版のブラウザの「戻る」：履歴に1つ印を積んでおき、戻るが押されたらアプリの中で戻って印を積み直す。
+// アプリの中で戻るものが無ければ、そのままブラウザで前のページへ
+function setupWebBack() {
+  const mark = () => history.pushState({ rj: 'back' }, '');
+  if (!(history.state && history.state.rj === 'back')) mark();
+  window.addEventListener('popstate', () => {
+    if (goBackInApp()) mark(); else history.back();
+  });
 }
 
 // ---------- 起動 ----------
@@ -513,7 +524,7 @@ async function start() {
   search.addEventListener('focus', () => { loadPlaces(); if (search.value.trim()) updateSuggest(); });
   search.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); updateSuggest().then(() => pickSuggest(0)); } });
   document.addEventListener('pointerdown', e => { if (!e.target.closest('.search-row')) $('#map-suggest').hidden = true; });
-  if (native) native.onBackButton(onBack);
+  if (native) native.onBackButton(onBack); else setupWebBack();
   // プライバシーポリシー（アプリの中の枠）からの「このリンクを開いて」
   window.addEventListener('message', e => {
     if (e.origin === location.origin && e.data && typeof e.data.rjOpenExternal === 'string') openExternal(e.data.rjOpenExternal);

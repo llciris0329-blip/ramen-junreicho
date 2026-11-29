@@ -114,7 +114,7 @@ try {
   await page.waitForTimeout(500);
   check('店カードに「記録する」（主）・ルート・詳しく', await page.locator('#shop-sheet .sheet-actions .btn').count() === 3);
   check('選んだ店がしずく形のピンになる', await page.waitForFunction(() => window.__rj.mapView().map.queryRenderedFeatures({ layers: ['selected-pin'] }).length === 1, null, { timeout: 15000 }).then(() => true).catch(() => false));
-  check('店カードに営業時間の状態が出る', /営業中|準備中|営業時間不明/.test(await page.locator('#shop-sheet .meta').textContent()));
+  check('店カードに営業時間の状態が出る', /営業中|準備中|営業時間不明|本日定休/.test(await page.locator('#shop-sheet .meta').textContent()));
   // 1.0.4：営業時間は日本語（今日の分）。しおりのボタンの真ん中と店名の1行目がそろう
   const cardMeta = await page.locator('#shop-sheet .meta').textContent();
   check('店カードの営業時間は日本語（「今日 11:00〜」など）', !/営業中|準備中/.test(cardMeta) || /今日 (\d|定休|24時間)/.test(cardMeta), cardMeta.trim());
@@ -179,6 +179,13 @@ try {
   const hoursText = await st(id => window.__rj.state.shopById.get(id).hours, hoursShop);
   check('店の詳細の営業時間は日本語で1回だけ出る（OSM の書き方は出さない）', /月〜日 \d{1,2}:\d{2}〜/.test(hoursRow) && !hoursRow.includes(hoursText) && hoursRow.split('〜日').length === 2, hoursRow.trim());
   await page.locator('.page[data-page="shop"]').last().locator('[data-page-back]').click();
+  // 読めない書き方の営業時間は、OSM の文字を出さず「お店の情報をご確認ください」
+  const oddShop = await st(async () => { const { parseOpeningHours } = await import('./js/hours.js'); const s = window.__rj.state.shops.find(x => x.hours && !parseOpeningHours(x.hours)); return s && { id: s.id, hours: s.hours }; });
+  await page.evaluate(async id => (await import('./js/pages.js')).openShop(id), oddShop.id);
+  await page.waitForTimeout(300);
+  const oddRow = await page.locator('.page[data-page="shop"]').last().locator('.row', { hasText: '営業時間' }).textContent();
+  check('読めない営業時間は原文を出さず「お店の情報をご確認ください」', oddRow.includes('お店の情報をご確認ください') && !oddRow.includes(oddShop.hours), oddRow.trim());
+  await page.locator('.page[data-page="shop"]').last().locator('[data-page-back]').click();
   const detailSmall = await smallTargets(page, '.page[data-page="shop"]');
   check('店の詳細の押せるものが44px以上', detailSmall.length === 0, JSON.stringify(detailSmall));
 
@@ -198,7 +205,14 @@ try {
   await page.locator('[data-star="4"]').click();
   await page.locator('[data-level="firmness"][data-value="high"]').click();
   for (const t of ['味玉', '海苔', 'ライス']) await page.locator(`[data-topping="${t}"]`).click();
+  await page.locator('#rec-price').fill('-500');
+  check('価格に負の数を入れるとその場で知らせる', await page.locator('#rec-price-err').isVisible());
+  await page.locator('#rec-price').fill('');
+  await page.locator('#rec-price').pressSequentially('1e9');
+  check('価格に大きすぎる数を入れてもその場で知らせる', await page.locator('#rec-price-err').isVisible());
+  await page.locator('#rec-price').fill('');
   await page.locator('#rec-price').fill('1050');
+  check('正しい価格なら知らせは消える', !(await page.locator('#rec-price-err').isVisible()));
   await page.locator('#rec-menu').fill('特製らーめん');
   await page.locator('#rec-memo').fill('<b>エスケープ確認</b> 海苔多め');
   check('写真の注意書き（アプリ内に保存）', (await page.locator('.photo-note').first().textContent()).includes('保存されます'));
@@ -319,6 +333,9 @@ try {
   await page.locator('.page[data-page="settings"]').waitFor();
   check('設定の先頭に「記録の保存場所」（件数・写真・容量・最後の書き出し）', /記録 2 件・写真 1 枚・約 [\d.]+ MB/.test(await page.locator('#storage').textContent()) && (await page.locator('#storage').textContent()).includes('まだ'));
   await shot('46-settings');
+  await page.locator('.page[data-page="settings"] [data-act="sources"]').click();
+  check('データの出典にジャンル付きデータの置き場所（GitHub）', (await page.getByRole('dialog').textContent()).includes('github.com/llciris0329-blip/ramen-junreicho/blob/main/src/data/shops.json'));
+  await page.getByRole('dialog').getByRole('button', { name: '閉じる' }).click();
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('[data-act="export"]').click()]);
   const exported = JSON.parse(fs.readFileSync(await download.path(), 'utf8'));
   check('書き出しは版3（行きたい・トッピング・価格・時刻・スープ・非表示）', exported.version === 3 && !!exported.wantShops[pt.id] && exported.records.some(r => r.toppings.length === 3 && r.price === 1050 && r.time === '12:34') && exported.soupStyles[shopId] === 'tendaki' && !!exported.hiddenShops[hideId]);
@@ -397,6 +414,19 @@ try {
   check('開いたまま明るさの設定を変えると地図のスタイルも切り替わる（店の層も残る）', switched);
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.emulateMedia({ colorScheme: 'light' });
+
+  // Web 版のブラウザの「戻る」：アプリの中の前の画面に戻る（アプリの外に出ない）
+  await page.evaluate(async () => (await import('./js/pages.js')).closeAllPages());
+  await st(() => window.__rj.showTab('records'));
+  await page.evaluate(async id => (await import('./js/pages.js')).openShop(id), await st(() => window.__rj.state.shops[0].id));
+  await page.waitForTimeout(300);
+  await page.goBack();
+  await page.waitForTimeout(500);
+  const back1 = await st(() => ({ url: location.href, pages: document.querySelectorAll('.page').length, records: !document.querySelector('#screen-records').hidden }));
+  await page.goBack();
+  await page.waitForTimeout(500);
+  const back2 = await st(() => ({ url: location.href, map: !document.querySelector('#screen-map').hidden }));
+  check('Web 版のブラウザの「戻る」で、重ねたページ → 地図タブの順に戻る（アプリの外に出ない）', back1.url.startsWith(BASE) && back1.pages === 0 && back1.records && back2.url.startsWith(BASE) && back2.map, JSON.stringify([back1, back2]));
 
   // 16. 店のデータの最新版・起動の速さ・現在地を断る
   const bundled = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/data/shops.json'), 'utf8'));

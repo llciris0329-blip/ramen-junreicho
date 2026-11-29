@@ -13,8 +13,9 @@ import { closePage, closePagesOfType, ctx, newId, openPage, refreshOpenPages, ro
 import { openRecordEdit } from './record.js';
 
 // ---------- 店 ----------
-// 営業時間を日本語で、曜日のまとまりごとに1行（読めない書き方は OSM の文字のまま）
-const hoursJaHtml = text => { const ja = formatHoursJa(text); return ja ? ja.split('／').map(esc).join('<br>') : `<span class="sub">${esc(text)}</span>`; };
+// 営業時間を日本語で、曜日のまとまりごとに1行。読めない書き方は OSM の文字を出さず、店の情報を見てもらう
+const HOURS_UNKNOWN = '<span class="muted">営業時間はお店の情報をご確認ください</span>';
+const hoursHtml = (s, statusHtml) => { const ja = s.hours && formatHoursJa(s.hours); return ja ? `${statusHtml}<br>${ja.split('／').map(esc).join('<br>')}` : HOURS_UNKNOWN; };
 export function openShop(id) {
   if (!state.shopById.get(id)) return;
   const page = openPage('shop', 'お店の詳細');
@@ -31,7 +32,7 @@ export function openShop(id) {
         ${mine.length ? `<div class="photo-strip">${mine.map(r => `<button type="button" data-action="record-detail" data-id="${esc(r.id)}" aria-label="${esc(dateShort(r.date))}の記録">${r.photos && r.photos[0] instanceof Blob ? `<img src="${photoUrl(r.photos[0])}" alt="">` : icon('soup')}</button>`).join('')}</div>`
           : `<div class="card empty pad16"><p>まだ記録がありません</p><button type="button" class="btn btn-outline" data-act="record">この店の一杯を記録する</button></div>`}</section>
       <section class="section"><h2>お店の情報</h2><div class="rows">
-        ${row('clock', '営業時間', s.hours ? `${ctx.openLine(s, { statusOnly: true })}<br>${hoursJaHtml(s.hours)}` : '<span class="muted">営業時間不明</span>')}
+        ${row('clock', '営業時間', hoursHtml(s, ctx.openLine(s, { statusOnly: true })))}
         ${s.web ? `<a class="row" href="${esc(s.web)}" data-external>${icon('globe')}<span class="k">Webサイト</span><span class="v">${esc(s.web.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</span>${icon('chevron-right', 'chev')}</a>` : ''}
         ${row('map-pin', '場所', esc([prefFullName(s.pref), `ここから${formatDistance(km)}`].filter(Boolean).join('・')))}
         ${row('soup', 'ジャンル', `${esc((s.genres || [s.genre]).map(genreLabel).join('・'))}${!s.fixed && !s.mine ? '<span class="sub">（目安）</span>' : ''}`, { attrs: 'data-act="genre" aria-label="ジャンルを直す"', chev: true })}

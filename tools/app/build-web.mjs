@@ -8,6 +8,9 @@ import { ROOT } from '../lib/paths.mjs';
 const src = path.join(ROOT, 'src'), www = path.join(ROOT, 'www');
 if (!fs.existsSync(path.join(src, 'vendor/maplibre/maplibre-gl.mjs'))) throw new Error('src/vendor/maplibre がありません（npm install を実行してください）');
 const skip = f => { const b = path.basename(f); return b.startsWith('._') || b === '.DS_Store' || path.relative(src, f) === 'README.md'; };
+// 外付けディスク（macOS）が src/ に作る ._ ファイルを消す（Web 版として src/ を配るときに混ざらないように。.gitignore にも入れてある）
+const removeDotUnderscore = d => { for (const f of fs.readdirSync(d)) { const p = path.join(d, f); if (f.startsWith('._')) fs.rmSync(p, { force: true }); else if (f !== 'vendor' && fs.statSync(p).isDirectory()) removeDotUnderscore(p); } };
+removeDotUnderscore(src);
 fs.rmSync(www, { recursive: true, force: true });
 fs.cpSync(src, www, { recursive: true, filter: f => !skip(f) });
 fs.copyFileSync(path.join(ROOT, 'node_modules/@capacitor/core/dist/capacitor.js'), path.join(www, 'capacitor.js'));

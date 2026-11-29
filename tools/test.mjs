@@ -417,6 +417,14 @@ await test('pages.js は画面ごとのファイルに分けた（pages/）', ()
   for (const f of ['core', 'shop', 'record', 'settings']) assert.ok(fs.existsSync(path.join(ROOT, `src/js/pages/${f}.js`)), f);
   assert.ok(fs.readFileSync(path.join(ROOT, 'src/js/pages.js'), 'utf8').split('\n').length < 20);
 });
+await test('1.0.5：データの置き場所の URL・Web の戻る・._ ファイルの掃除', () => {
+  const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  assert.match(read('src/js/pages/settings.js'), /https:\/\/github\.com\/llciris0329-blip\/ramen-junreicho\/blob\/main\/src\/data\/shops\.json/);
+  assert.match(read('src/js/app.js'), /addEventListener\('popstate'/);
+  assert.match(read('.gitignore'), /^\._\*$/m);
+  assert.match(read('tools/app/build-web.mjs'), /removeDotUnderscore\(src\)/);
+  assert.ok(!/esc\(text\)/.test(read('src/js/pages/shop.js')), '読めない営業時間の原文は出さない');
+});
 await test('写真の撮影日時（EXIF）を読む', () => {
   // 最小の JPEG：SOI + APP1(Exif, TIFF II, IFD0 に ExifIFD へのポインタ、ExifIFD に DateTimeOriginal)
   const dt = '2026:11:28 12:34:56\0';

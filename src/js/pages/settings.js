@@ -8,7 +8,7 @@ import { ctx, openPage, row, todayStr } from './core.js';
 import { unhideShop } from './shop.js';
 import { albumOn } from './record.js';
 
-const APP_VERSION = '1.0.4';
+const APP_VERSION = '1.0.5';
 const CONTACT = 'llciris0329@gmail.com';
 
 // ---------- 設定・このアプリについて（見出し＋行のリスト） ----------
@@ -80,12 +80,14 @@ export function openSettings() {
   page.refresh = render;
   render();
 }
+// ジャンル付きの店のデータ（ODbL）の置き場所
+const DATA_URL = 'https://github.com/llciris0329-blip/ramen-junreicho/blob/main/src/data/shops.json';
 function sourcesHtml() {
   const meta = state.dataMeta || {};
   return `<ul class="bullets">
     <li>お店・地名：© <a href="https://www.openstreetmap.org/copyright" data-external>OpenStreetMap contributors</a>（ODbL）。${meta.osmBase ? `データの時点：${esc(meta.osmBase.slice(0, 10))}` : ''}</li>
     <li>お店のデータは週1回 OpenStreetMap から作り直しています。アプリは起動時（通信できるとき、1日1回まで）に最新版を読み込みます。</li>
-    <li>ジャンルと都道府県の割り当ては LLC IRIS が加えたもので、ODbL 1.0 で公開します。</li>
+    <li>ジャンルと都道府県の割り当ては LLC IRIS が加えたもので、ODbL 1.0 で公開しています（<a href="${DATA_URL}" data-external class="break-all">${DATA_URL}</a>）。</li>
     <li>地図：<a href="https://openfreemap.org/" data-external>© OpenFreeMap</a> <a href="https://www.openmaptiles.org/" data-external>© OpenMapTiles</a> © OpenStreetMap contributors。地図の表示に MapLibre GL JS を使っています。</li>
     <li>アイコン：Lucide（ISC License）。</li></ul>`;
 }

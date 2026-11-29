@@ -190,7 +190,8 @@ export function openRecordEdit({ recordId, shopId, restore } = {}) {
     <div class="field"><div class="field-head">トッピング<small>いくつでも</small></div><div class="chip-wrap">
       ${TOPPINGS.map(t => `<button type="button" class="chip-toggle" data-topping="${esc(t)}" aria-pressed="${draft.toppings.includes(t)}">${esc(t)}</button>`).join('')}</div></div>
     <div class="field"><label for="rec-menu">メニュー名</label><input id="rec-menu" class="input" maxlength="100" value="${esc(draft.menu)}" placeholder="例：特製らーめん"></div>
-    <div class="field"><label for="rec-price">価格<small class="sub opt"> 任意</small></label><div class="yen"><input id="rec-price" class="input" type="number" inputmode="numeric" min="0" max="100000" step="10" value="${draft.price ?? ''}" placeholder="例：1000"><span>円</span></div></div>
+    <div class="field"><label for="rec-price">価格<small class="sub opt"> 任意</small></label><div class="yen"><input id="rec-price" class="input" type="number" inputmode="numeric" min="0" max="100000" step="10" value="${draft.price ?? ''}" placeholder="例：1000" aria-describedby="rec-price-err"><span>円</span></div>
+      <p class="field-error" id="rec-price-err" role="alert" hidden>0〜100,000 円の数字で入れてください</p></div>
     <div class="field"><label for="rec-memo">メモ</label><textarea id="rec-memo" class="input" maxlength="2000" placeholder="スープの感想・次に頼みたいものなど">${esc(draft.memo)}</textarea></div>
     ${existing ? `<button type="button" class="btn btn-danger btn-block mt24" data-delete>${icon('trash-2')}この記録を削除する</button>` : ''}`;
   const bar = document.createElement('div');
@@ -209,7 +210,10 @@ export function openRecordEdit({ recordId, shopId, restore } = {}) {
   $p('#rec-date').addEventListener('change', e => { draft.date = e.target.value; timeTouched = true; markDirty(); });
   $p('#rec-time').addEventListener('change', e => { draft.time = e.target.value; timeTouched = true; markDirty(); });
   $p('#rec-menu').addEventListener('input', e => { draft.menu = e.target.value; markDirty(); });
-  $p('#rec-price').addEventListener('input', e => { draft.price = sanitizePrice(e.target.value); markDirty(); });
+  // 価格：負の数・大きすぎる数・数字以外は、黙って空にせず、その場で知らせる（保存もしない）
+  const priceInvalid = () => { const el = $p('#rec-price'); return el.validity.badInput || (el.value !== '' && sanitizePrice(el.value) === null); };
+  const showPriceError = () => { const bad = priceInvalid(); $p('#rec-price-err').hidden = !bad; $p('#rec-price').classList.toggle('invalid', bad); return bad; };
+  $p('#rec-price').addEventListener('input', e => { draft.price = sanitizePrice(e.target.value); showPriceError(); markDirty(); });
   $p('#rec-memo').addEventListener('input', e => { draft.memo = e.target.value; markDirty(); });
   page.body.querySelectorAll('[data-file]').forEach(input => input.addEventListener('change', async () => {
     const files = [...input.files].slice(0, MAX_PHOTOS - draft.photos.length);
@@ -288,6 +292,7 @@ export function openRecordEdit({ recordId, shopId, restore } = {}) {
     if (!draft.shopId && !draft.shopName) { toast('お店を選んでください'); return; }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.date)) { toast('日付を入れてください'); return; }
     if (draft.date > todayStr()) { toast('今日より後の日付は選べません'); return; }
+    if (showPriceError()) { toast('価格を直してください'); $p('#rec-price').focus(); return; }
     draft.menu = draft.menu.trim(); draft.memo = draft.memo.trim();
     draft.updatedAt = Date.now();
     try {
