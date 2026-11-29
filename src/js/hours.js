@@ -44,6 +44,25 @@ function parseTimes(sel) {
   return out;
 }
 
+// 「;」で区切った決まりと、「,」でつないだ足し算の決まりに分ける。
+// 「,」は曜日の並び（Mo,We）や時刻の並び（11:00-14:00,17:00-21:00）にも使うので、
+// 前の部分に時刻（または off）があり、次の部分が曜日で始まるときだけ、新しい決まり（足し算）とみなす
+const DAY_START = /^(Mo|Tu|We|Th|Fr|Sa|Su|PH|SH)\b/;
+const HAS_TIME = /\d{1,2}:\d{2}|\b(off|closed)\b|24\/7/i;
+function splitRules(s) {
+  const out = [];
+  for (const raw of s.split(';')) {
+    let cur = null;
+    for (const part of raw.split(',')) {
+      const p = part.trim();
+      if (cur && HAS_TIME.test(cur.rule) && DAY_START.test(p)) { out.push(cur); cur = { rule: p, additive: true }; }
+      else cur = cur ? { ...cur, rule: `${cur.rule},${p}` } : { rule: p, additive: false };
+    }
+    if (cur && cur.rule) out.push(cur);
+  }
+  return out;
+}
+
 // 営業時間の文字 → 曜日ごとの営業の時間帯（7日分）。読めなければ null
 export function parseOpeningHours(text) {
   const s = normalize(text);
@@ -53,9 +72,7 @@ export function parseOpeningHours(text) {
   if (/\|\||sunrise|sunset|dawn|dusk|week|\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b|\d{4}|"|\[|\+/.test(s)) return null;
   const week = DAYS.map(() => null); // null = まだ決まっていない
   let any = false;
-  for (const raw of s.split(';')) {
-    const rule = raw.trim();
-    if (!rule) continue;
+  for (const { rule, additive } of splitRules(s)) {
     const m = /^((?:(?:Mo|Tu|We|Th|Fr|Sa|Su|PH|SH)(?:-(?:Mo|Tu|We|Th|Fr|Sa|Su))?)(?:\s*,\s*(?:Mo|Tu|We|Th|Fr|Sa|Su|PH|SH)(?:-(?:Mo|Tu|We|Th|Fr|Sa|Su))?)*)?\s*(.*)$/.exec(rule);
     if (!m) return null;
     const daySel = m[1] ? m[1].replace(/\s/g, '') : '';
@@ -68,7 +85,8 @@ export function parseOpeningHours(text) {
     else if (rest === '24/7' || rest === '00:00-24:00') intervals = [[0, 24 * 60]];
     else if (!rest) return null; // 曜日だけで時刻が無い
     else { intervals = parseTimes(rest.replace(/\s/g, '')); if (!intervals) return null; }
-    for (const d of days) week[d] = intervals;
+    // 「, 」でつないだ決まりは前の決まりに足す（例：Mo-Sa 11:30-14:30, Mo-Sa 18:00-21:00）
+    for (const d of days) week[d] = additive && intervals.length ? (week[d] || []).concat(intervals) : intervals;
     any = true;
   }
   if (!any) return null;
@@ -93,3 +111,32 @@ export function openStatus(text, now = new Date()) {
   return 'closed';
 }
 export const OPEN_LABEL = { open: '営業中', closed: '準備中', unknown: '営業時間不明' };
+
+// 営業時間を日本語で（例：「月〜日 11:00〜22:30」「月・水〜土 11:00〜14:00、17:00〜21:00／火 定休」）。
+// 読めない書き方は null（画面は OSM の文字をそのまま出す）
+const DAY_JA = ['月', '火', '水', '木', '金', '土', '日'];
+const hm = m => (m >= 24 * 60 ? `翌${Math.floor((m - 1440) / 60)}:${String(m % 60).padStart(2, '0')}` : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`);
+function daysJa(list) {
+  // 続いた曜日は「〜」でまとめる（3日以上）。それ以外は「・」で並べる
+  const runs = [];
+  for (const d of list) { const last = runs[runs.length - 1]; if (last && last[1] === d - 1) last[1] = d; else runs.push([d, d]); }
+  return runs.map(([a, b]) => (b - a >= 2 ? `${DAY_JA[a]}〜${DAY_JA[b]}` : b > a ? `${DAY_JA[a]}・${DAY_JA[b]}` : DAY_JA[a])).join('・');
+}
+export function formatHoursJa(text) {
+  const week = parsedCached(text);
+  if (!week) return null;
+  const timesJa = iv => (iv.length ? iv.map(([a, b]) => (a === 0 && b === 24 * 60 ? '24時間' : `${hm(a)}〜${hm(b)}`)).join('、') : '定休');
+  const groups = new Map(); // 時間の文字 → 曜日の並び
+  week.forEach((iv, d) => { const k = timesJa(iv); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(d); });
+  const open = [...groups].filter(([k]) => k !== '定休');
+  const closed = groups.get('定休');
+  if (!open.length) return null;
+  return [...open, ...(closed ? [['定休', closed]] : [])].map(([k, days]) => `${daysJa(days)} ${k}`).join('／');
+}
+// 今日の営業時間（店カードの1行に使う。例：「今日 11:00〜22:30」「今日 定休」）。読めなければ null
+export function todayHoursJa(text, now = new Date()) {
+  const week = parsedCached(text);
+  if (!week) return null;
+  const iv = week[(now.getDay() + 6) % 7];
+  return `今日 ${iv.length ? iv.map(([a, b]) => (a === 0 && b === 24 * 60 ? '24時間' : `${hm(a)}〜${hm(b)}`)).join('、') : '定休'}`;
+}

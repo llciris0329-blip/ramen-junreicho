@@ -1,11 +1,14 @@
 // 地図（MapLibre GL JS。npm で入れたものを vendor/ に同梱し、CDN からは読まない）。
-// 背景は OpenFreeMap の liberty スタイル（キー不要）。OSM 公式のタイルサーバーは使わない。
+// 背景は OpenFreeMap の liberty スタイル（キー不要。ダークモードのときは dark スタイル）。OSM 公式のタイルサーバーは使わない。
 // 店はジャンル色の丸（未判定は白い丸に灰色のふち）。ズームアウトしたら朱の数字の丸（クラスタ）にまとめる。
 // 行った店は橙のふち＋✓、「行きたい」店は朱のしおりの印。選んだ店はしずく形の大きいピン（docs/design-v2.md 3-1）。
 import * as maplibregl from '../vendor/maplibre/maplibre-gl.mjs';
 import { GENRES } from './genres.js';
 
 export const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
+export const STYLE_URL_DARK = 'https://tiles.openfreemap.org/styles/dark';
+// 地図を作るときの端末の明るさの設定で選ぶ（出典はどちらも同じ。index.html の .map-credit）
+const isDark = () => typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches;
 const FONT = ['Noto Sans Bold']; // liberty スタイルの文字（クラスタの数字に使う。太字）
 
 // ジャンル → 色 の式
@@ -44,7 +47,7 @@ function pinImage(color) {
 
 export function createMap(container, { center, zoom = 14, onShopClick, onError }) {
   const map = new maplibregl.Map({
-    container, style: STYLE_URL, center: [center.lon, center.lat], zoom,
+    container, style: isDark() ? STYLE_URL_DARK : STYLE_URL, center: [center.lon, center.lat], zoom,
     attributionControl: false, // 出典は画面の右下（index.html の .map-credit）にまとめて出す
     pitchWithRotate: false, dragRotate: false, maxZoom: 18, minZoom: 4,
   });

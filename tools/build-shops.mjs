@@ -23,6 +23,13 @@ const isClosed = t => !t.amenity && Object.keys(t).some(k => /^(disused|was|aban
 // Webサイトは http(s) のものだけ（アプリで開くときに安全なように）
 const safeUrl = u => (/^https?:\/\/[^\s]+$/i.test(u || '') ? u : undefined);
 
+// 店名：name がローマ字だけで name:ja があれば name:ja を使う。name が無ければ name:ja → brand → name:en
+const ASCII_ONLY = /^[\x00-\x7f]+$/;
+export function shopName(t) {
+  if (t.name && ASCII_ONLY.test(t.name) && t['name:ja']) return t['name:ja'];
+  return t.name || t['name:ja'] || t.brand || t['name:en'] || '';
+}
+
 export function buildShops(raw, prefOf, rules) {
   const shops = [];
   let skippedClosed = 0, skippedNoPref = 0;
@@ -35,7 +42,7 @@ export function buildShops(raw, prefOf, rules) {
     if (!pref) { skippedNoPref++; continue; }
     const shop = {
       id: `${e.type[0]}${e.id}`,                  // n123（node）・w123（way）・r123（relation）
-      n: t.name || t['name:ja'] || t.brand || '',  // 店名（無いときは空。アプリが「店名不明」と出す）
+      n: shopName(t),                              // 店名（無いときは空。アプリは名前のない店を出さない）
       la: round(lat), lo: round(lon),
       g: classifyGenre(t, rules),
       p: Number(pref.slice(3)),                    // 都道府県コード 1〜47

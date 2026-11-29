@@ -109,7 +109,7 @@ function consentDebugOptions() {
   return {};
 }
 
-const GAP = 8; // バナーの下と画面の中身のすき間
+const GAP = 16; // バナーの下と画面の中身のすき間（16px 以上あける。誤タップを防ぐ）
 const ads = { init: null, ready: false, want: false, shown: false, created: false, height: 0, privacyRequired: false, counts: { banner: 0, interstitial: 0 } };
 // バナーの高さぶん、画面の上をあける（style.css の --ad-top）
 function applySpace() {
@@ -202,14 +202,13 @@ export function preloadInterstitial() {
 }
 
 // 全画面広告を出す。戻り値：'shown'（出した）／'skipped'（いまは出してよい画面ではない）／'unavailable'（通信なし・在庫なしなど）
-// canShow：表示の直前に呼ぶ関数。false なら出さない（読み込みに時間がかかり、その間に入力などを始めていたとき）
+// 先に読み込めていないときは待たずに出さない（読み込みだけ始めて、次の保存で使う）。保存のあと長く待たせないため
+// canShow：表示の直前に呼ぶ関数。false なら出さない（入力などを始めていたとき）
 // onShowing：出すと決めた直後（表示を頼む前）に呼ぶ関数。回数のリセットを先に保存するため
 //   （広告を出したままアプリを終了されると、閉じたときの処理が動かないので）
 export async function showInterstitial(canShow = () => true, onShowing = () => {}) {
-  if (!canShow()) return 'skipped';
-  if (!inter.ready) await withTimeout(preloadInterstitial(), 12000).catch(() => false);
-  if (!inter.ready) return 'unavailable';
   if (!canShow()) return 'skipped'; // 読み込んだ広告はそのまま次の機会に使う
+  if (!inter.ready) { preloadInterstitial(); return 'unavailable'; }
   return new Promise(resolve => {
     let finished = false;
     const handles = [];

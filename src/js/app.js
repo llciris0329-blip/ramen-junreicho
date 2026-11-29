@@ -4,7 +4,7 @@ import { PREFECTURES, prefFullName } from './prefectures.js';
 import { RANKS, rankFor, badgesFor } from './rank.js';
 import { TOKYO_STATION, formatDistance, distanceKm } from './geo.js';
 import { filterShops, sortByDistance, searchByName, activeFilterCount, DEFAULT_FILTER } from './filter.js';
-import { openStatus, OPEN_LABEL } from './hours.js';
+import { openStatus, OPEN_LABEL, todayHoursJa } from './hours.js';
 import { bannerWanted } from './ads-policy.js';
 import { groupByMonth, groupByShop, calendarMonth, VIEW_MODES, VIEW_LABELS } from './recordviews.js';
 import { state, saveFilter, loadShopData, loadPlaces, reloadUserData, checkRemoteShops } from './state.js';
@@ -211,10 +211,11 @@ function showMapMessage(title = '地図の背景を読み込めませんでし�
   setTimeout(() => { el.hidden = true; }, 8000);
 }
 // 店の営業時間の行（営業中／準備中／営業時間不明）
-export function openLine(shop, { full = false, statusOnly = false } = {}) {
+export function openLine(shop, { statusOnly = false } = {}) {
   const st = openStatus(shop.hours);
   if (statusOnly) return `<span class="open-${st}">${OPEN_LABEL[st]}</span>`;
-  const hours = shop.hours ? esc(full ? shop.hours : shop.hours.length > 22 ? `${shop.hours.slice(0, 21)}…` : shop.hours) : '';
+  // 日本語で今日の営業時間を出す（読めない書き方は出さない。店の詳しい画面で OSM の文字を見られる）
+  const hours = st !== 'unknown' ? esc(todayHoursJa(shop.hours) || '') : '';
   return `<span class="open-${st}">${OPEN_LABEL[st]}</span>${hours && st !== 'unknown' ? ` ${hours}` : ''}`;
 }
 function visitedLine(shop) {
@@ -228,10 +229,10 @@ export function shopCardHtml(shop, { sheet = true } = {}) {
     <div class="sheet-top"><h2 class="shop-name">${esc(shop.name)}</h2>
       <button type="button" class="icon-btn want-btn" data-action="toggle-want" data-id="${esc(shop.id)}" aria-pressed="${shop.want}" aria-label="行きたい">${icon('bookmark')}</button>
       ${sheet ? `<button type="button" class="icon-btn sheet-close" data-action="close-sheet" aria-label="閉じる">${icon('x')}</button>` : ''}</div>
-    <div class="tags" style="margin-top:6px">${shopGenreChips(shop, { guess: !shop.fixed && !shop.mine })}
+    <div class="tags mt6">${shopGenreChips(shop, { guess: !shop.fixed && !shop.mine })}
       ${shop.genre === 'unknown' ? `<button type="button" class="btn btn-text" data-action="fix-genre" data-id="${esc(shop.id)}">ジャンルを付ける</button>` : ''}</div>
     <div class="meta"><span>${icon('map-pin')}${esc([prefFullName(shop.pref), formatDistance(km)].filter(Boolean).join('・'))}</span><span>${icon('clock')}${openLine(shop)}</span>
-      ${shop.want ? `<span style="color:var(--brand-text);font-weight:700">${icon('bookmark')}行きたい</span>` : ''}</div>
+      ${shop.want ? `<span class="want-label">${icon('bookmark')}行きたい</span>` : ''}</div>
     ${visitedLine(shop)}`;
 }
 function openShopCard(id) {
@@ -315,7 +316,7 @@ let calYM = null; // カレンダーで見ている月 [年, 月]
 const viewMode = () => { const v = ls.get('rj.recordsView', 'grid'); return VIEW_MODES.includes(v) ? v : 'grid'; };
 function photoBox(r, { count = true, tag = true } = {}) {
   const photo = r && r.photos && r.photos[0] instanceof Blob ? `<img src="${photoUrl(r.photos[0])}" alt="" loading="lazy">`
-    : `<div class="noimg" style="color:${genreColor(r.genre)}">${icon('soup')}<span style="color:var(--ink)">${esc(r.menu || '写真なし')}</span></div>`;
+    : `<div class="noimg" style="color:${genreColor(r.genre)}">${icon('soup')}<span class="ink">${esc(r.menu || '写真なし')}</span></div>`;
   return `<div class="rec-photo">${photo}${tag ? genreChip(r.genre) : ''}${count && r.photos && r.photos.length > 1 ? `<span class="count">${icon('images')}${r.photos.length}</span>` : ''}</div>`;
 }
 const recWhen = r => `${dateShort(r.date)}${r.time ? ` ${r.time}` : ''}`;
@@ -324,7 +325,7 @@ function renderRecords() {
   const root = $('#records');
   const recs = state.records, s = state.summary;
   if (!recs.length) {
-    root.innerHTML = `<div class="empty" style="margin-top:32px">${icon('soup')}<h3>最初の一杯を記録しよう</h3><p>写真・好み・点数を残すと、あなたのラーメン帳ができていきます</p>
+    root.innerHTML = `<div class="empty mt32">${icon('soup')}<h3>最初の一杯を記録しよう</h3><p>写真・好み・点数を残すと、あなたのラーメン帳ができていきます</p>
       <button type="button" class="btn btn-primary" data-action="new-record">${icon('plus')}記録する</button><button type="button" class="btn btn-text" data-goto-tab="map">近くのお店を探す</button></div>`;
     return;
   }
@@ -348,7 +349,7 @@ function renderRecords() {
     body = `<h2 class="month-head">お店ごと<small>${s.shopCount}店</small></h2><div class="rec-rows">${groupByShop(recs).map(g => {
       const r = g.cover || g.records[0];
       return `<button type="button" class="rec-row" ${g.shopId && state.shopById.has(g.shopId) ? `data-action="shop-detail" data-id="${esc(g.shopId)}"` : `data-action="record-detail" data-id="${esc(g.records[0].id)}"`}>${photoBox(r, { count: false, tag: false })}
-        <div class="main"><div class="name">${esc(g.shopName || '（店名なし）')}</div><div class="line2"><span style="color:var(--accent-text);font-weight:700">${g.count}回</span><span>最後 ${esc(dateShort(g.last))}</span></div></div></button>`;
+        <div class="main"><div class="name">${esc(g.shopName || '（店名なし）')}</div><div class="line2"><span class="count-accent">${g.count}回</span><span>最後 ${esc(dateShort(g.last))}</span></div></div></button>`;
     }).join('')}</div>`;
   } else {
     if (!calYM) { const d = (recs[0].date || '').split('-').map(Number); calYM = d[0] ? [d[0], d[1]] : [new Date().getFullYear(), new Date().getMonth() + 1]; }
@@ -369,7 +370,7 @@ function renderRecords() {
 async function openCalendarDay(date) {
   const list = state.records.filter(r => r.date === date);
   if (list.length === 1) return pages.openRecordDetail(list[0].id);
-  const v = await openSheet({ title: `${dateShort(date)}の記録`, html: `<div class="rec-rows" style="padding:0">${list.map(r => `<button type="button" class="rec-row" data-value="${esc(r.id)}">${photoBox(r, { count: false, tag: false })}<div class="main"><div class="name">${esc(r.shopName)}</div><div class="line2">${genreChip(r.genre)}${starsHtml(r.stars)}</div></div></button>`).join('')}</div>` });
+  const v = await openSheet({ title: `${dateShort(date)}の記録`, html: `<div class="rec-rows flush">${list.map(r => `<button type="button" class="rec-row" data-value="${esc(r.id)}">${photoBox(r, { count: false, tag: false })}<div class="main"><div class="name">${esc(r.shopName)}</div><div class="line2">${genreChip(r.genre)}${starsHtml(r.stars)}</div></div></button>`).join('')}</div>` });
   if (v) pages.openRecordDetail(v);
 }
 
@@ -379,7 +380,6 @@ function nearCount(key) {
   if (!state.me) return null;
   return state.shops.filter(s => (s.genres || [s.genre]).includes(key) && distanceKm(state.me, s) <= 3).length;
 }
-const prefShort = name => (name === '北海道' ? name : name.slice(0, 2));
 const PREF_REGIONS = [['北海道・東北', 1, 7], ['関東', 8, 14], ['中部', 15, 23], ['近畿', 24, 30], ['中国', 31, 35], ['四国', 36, 39], ['九州・沖縄', 40, 47]];
 function renderZukan() {
   const s = state.summary;
@@ -393,7 +393,7 @@ function renderZukan() {
     <div class="bar" aria-hidden="true"><span style="width:${pct}%"></span></div>
     <div class="next">${next ? `次の「${esc(next.name)}」まで あと ${toNext} 杯` : '最高位です。おめでとうございます！'}</div>
     <div class="steps" aria-hidden="true">${RANKS.map((r, i) => `<span class="${i < idx ? 'done' : i === idx ? 'now' : ''}"></span>`).join('')}</div>
-    ${s.total ? '' : `<p style="margin-top:8px">1杯記録すると「序ノ口」です</p><button type="button" class="btn" data-action="new-record">${icon('plus')}記録する</button>`}</section>`;
+    ${s.total ? '' : `<p class="mt8">1杯記録すると「序ノ口」です</p><button type="button" class="btn" data-action="new-record">${icon('plus')}記録する</button>`}</section>`;
   const stat = (k, ic, v, of, target) => `<button type="button" class="stat" data-scroll="${target}"><div class="k">${icon(ic)}${k}</div><div class="v">${v}${of ? `<small>/${of}</small>` : ''}</div></button>`;
   const statsHtml = `<div class="stats">${stat('ジャンル', 'soup', s.genresDone.length, COLLECTIBLE_GENRES.length, 'z-genre')}${stat('都道府県', 'map-pin', s.prefs.size, 47, 'z-pref')}
     ${stat('店', 'store', s.shopCount, '', 'z-pref')}${stat('バッジ', 'medal', badges.filter(b => b.earned).length, badges.length, 'z-badge')}</div>`;
@@ -401,16 +401,16 @@ function renderZukan() {
   const genreCards = COLLECTIBLE_GENRES.map(key => {
     const g = GENRE_BY_KEY[key], n = s.genreCounts[key] || 0, near = n ? null : nearCount(key);
     return `<button type="button" class="genre-card${n ? '' : ' locked'}" data-genre-card="${key}">${genreBadge(key, { size: 44, done: n > 0 })}
-      <div><div class="gname">${esc(g.label)}</div><div class="gcount">${n ? `${n}杯` : `まだ${near != null ? `・<span style="white-space:nowrap">近くに${near}店</span>` : ''}`}</div></div></button>`;
+      <div><div class="gname">${esc(g.label)}</div><div class="gcount">${n ? `${n}杯` : `まだ${near != null ? `<span class="gnear">近くに${near}店</span>` : ''}`}</div></div></button>`;
   }).join('');
   const genreHtml = `<section id="z-genre" aria-label="ジャンル図鑑"><div class="sec-head"><h2>ジャンル図鑑</h2><span class="note${left ? '' : ' done'}">${left ? `あと${left}つで「全ジャンル制覇」` : '全ジャンル制覇！'}</span></div>
     <div class="genre-grid">${genreCards}</div></section>`;
   // 地方ごとに並べる（13列のタイル地図は 375px の幅に入らないため）
-  const regions = PREF_REGIONS.map(([name, from, to]) => `<div class="pref-region"><span class="rname">${name}</span><div class="tiles">${PREFECTURES.filter(p => p.code >= from && p.code <= to)
-    .map(p => `<div class="pref-tile${s.prefs.has(p.code) ? ' done' : ''}" title="${esc(prefFullName(p.code))}${s.prefShopCounts[p.code] ? ` ${s.prefShopCounts[p.code]}店` : ''}">${esc(prefShort(p.name))}</div>`).join('')}</div></div>`).join('');
+  const regions = PREF_REGIONS.map(([name, from, to]) => `<div class="pref-region"><span class="rname">${name.replace('・', '・<wbr>')}</span><div class="tiles">${PREFECTURES.filter(p => p.code >= from && p.code <= to)
+    .map(p => `<div class="pref-tile${s.prefs.has(p.code) ? ' done' : ''}" title="${esc(prefFullName(p.code))}${s.prefShopCounts[p.code] ? ` ${s.prefShopCounts[p.code]}店` : ''}">${esc(p.name)}</div>`).join('')}</div></div>`).join('');
   const top = Object.entries(s.prefShopCounts).sort((a, b) => b[1] - a[1] || (s.prefCups[b[0]] || 0) - (s.prefCups[a[0]] || 0)).slice(0, 5);
   const prefHtml = `<section id="z-pref" aria-label="都道府県の制覇"><div class="sec-head"><h2>都道府県の制覇</h2><span class="note">${s.prefs.size}/47・${s.shopCount}店</span></div>
-    <div class="card" style="padding:12px"><div class="pref-regions">${regions}</div>
+    <div class="card pad12"><div class="pref-regions">${regions}</div>
     ${top.length ? `<ul class="pref-top">${top.map(([code, n]) => `<li><span>${esc(prefFullName(Number(code)))}</span><span><b>${n}</b>店（${s.prefCups[code] || 0}杯）</span></li>`).join('')}</ul>` : '<p class="sub">記録したお店の場所で数えます</p>'}</div></section>`;
   const badgeHtml = `<section id="z-badge" aria-label="バッジ"><div class="sec-head"><h2>バッジ</h2><span class="note">${badges.filter(b => b.earned).length}/${badges.length}</span></div>
     <ul class="badge-grid">${badges.map(b => `<li class="badge${b.earned ? ' earned' : ''}"><span class="b-ic">${icon(b.icon)}</span><span class="b-name">${esc(b.label)}</span><span class="b-left">${b.earned ? '取った！' : esc(b.left)}</span></li>`).join('')}</ul></section>`;
@@ -422,7 +422,7 @@ async function openGenreSheet(key) {
   const mine = state.records.filter(r => r.genre === key);
   const v = await openSheet({
     title: g.label,
-    html: `<div class="card-row" style="margin:8px 0 12px">${genreBadge(key, { size: 56 })}<p>${esc(g.note)}</p></div>
+    html: `<div class="card-row genre-sheet-head">${genreBadge(key, { size: 56 })}<p>${esc(g.note)}</p></div>
       ${mine.length ? `<p class="sheet-label">自分の記録（${mine.length}杯）</p><div class="photo-strip">${mine.map(r => `<button type="button" data-value="rec:${esc(r.id)}" aria-label="${esc(r.shopName)}">${r.photos && r.photos[0] instanceof Blob ? `<img src="${photoUrl(r.photos[0])}" alt="">` : icon('soup')}</button>`).join('')}</div>` : '<p class="muted">まだ食べていません。</p>'}`,
     buttons: [{ label: 'このジャンルの店を地図で探す', value: 'map', cls: 'btn-primary', icon: 'map' }],
   });

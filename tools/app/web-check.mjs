@@ -115,6 +115,12 @@ try {
   check('店カードに「記録する」（主）・ルート・詳しく', await page.locator('#shop-sheet .sheet-actions .btn').count() === 3);
   check('選んだ店がしずく形のピンになる', await page.waitForFunction(() => window.__rj.mapView().map.queryRenderedFeatures({ layers: ['selected-pin'] }).length === 1, null, { timeout: 15000 }).then(() => true).catch(() => false));
   check('店カードに営業時間の状態が出る', /営業中|準備中|営業時間不明/.test(await page.locator('#shop-sheet .meta').textContent()));
+  // 1.0.4：営業時間は日本語（今日の分）。しおりのボタンの真ん中と店名の1行目がそろう
+  const cardMeta = await page.locator('#shop-sheet .meta').textContent();
+  check('店カードの営業時間は日本語（「今日 11:00〜」など）', !/営業中|準備中/.test(cardMeta) || /今日 (\d|定休|24時間)/.test(cardMeta), cardMeta.trim());
+  const wantAlign = await st(() => { const b = document.querySelector('#shop-sheet .want-btn').getBoundingClientRect(), n = document.querySelector('#shop-sheet .shop-name'), r = n.getBoundingClientRect(), cs = getComputedStyle(n); return Math.round(Math.abs((b.top + b.height / 2) - (r.top + parseFloat(cs.paddingTop) + parseFloat(cs.lineHeight) / 2))); });
+  check('しおりのボタンと店名の1行目の高さがそろう', wantAlign <= 3, `${wantAlign}px ずれ`);
+  check('名前のない店は地図・リストに出さない', await st(() => !window.__rj.state.shops.some(s => s.noname && !s.visits && !s.want)));
   const cardSmall = await smallTargets(page, '#shop-sheet');
   check('店カードの押せるものが44px以上', cardSmall.length === 0, JSON.stringify(cardSmall));
   pt.id = await page.locator('#shop-sheet [data-action="toggle-want"]').getAttribute('data-id'); // 重なったピンでは押した店と違うことがあるので、カードの店で確かめる
@@ -169,7 +175,7 @@ try {
   await page.waitForTimeout(300);
   const hoursRow = await page.locator('.page[data-page="shop"]').last().locator('.row', { hasText: '営業時間' }).textContent();
   const hoursText = await st(id => window.__rj.state.shopById.get(id).hours, hoursShop);
-  check('店の詳細の営業時間は1回だけ出る', hoursRow.split(hoursText).length === 2, hoursRow.trim());
+  check('店の詳細の営業時間は日本語で1回だけ出る（OSM の書き方は出さない）', /月〜日 \d{1,2}:\d{2}〜/.test(hoursRow) && !hoursRow.includes(hoursText) && hoursRow.split('〜日').length === 2, hoursRow.trim());
   await page.locator('.page[data-page="shop"]').last().locator('[data-page-back]').click();
   const detailSmall = await smallTargets(page, '.page[data-page="shop"]');
   check('店の詳細の押せるものが44px以上', detailSmall.length === 0, JSON.stringify(detailSmall));
@@ -186,6 +192,7 @@ try {
   await page.locator('[data-file="library"]').setInputFiles({ name: 'ramen.jpg', mimeType: 'image/jpeg', buffer: withExif(jpeg, '2026:11:28 12:34:56') });
   await page.locator('.slot img').first().waitFor({ timeout: 5000 });
   check('写真の撮影日時が日付・時刻に入る', (await page.locator('#rec-date').inputValue()) === '2026-11-28' && (await page.locator('#rec-time').inputValue()) === '12:34');
+  check('日付・時刻の欄にアプリのアイコンを重ねない（アイコンは入力欄のもの1つ）', await page.locator('.dt-row svg').count() === 0);
   await page.locator('[data-star="4"]').click();
   await page.locator('[data-level="firmness"][data-value="high"]').click();
   for (const t of ['味玉', '海苔', 'ライス']) await page.locator(`[data-topping="${t}"]`).click();
@@ -248,6 +255,8 @@ try {
   await page.locator('[data-view="calendar"]').click();
   check('見せ方「カレンダー」', await page.locator('#records .cal-day.has').count() >= 1);
   await shot('43-records-calendar');
+  const calGap = await st(() => { window.scrollTo(0, document.body.scrollHeight); const sc = document.querySelector('#screen-records'); if (sc) sc.scrollTop = sc.scrollHeight; const days = document.querySelectorAll('#records .cal-day'); const last = days[days.length - 1].getBoundingClientRect(); return Math.round(document.querySelector('#fab-record').getBoundingClientRect().top - last.bottom); });
+  check('カレンダーの最後の行が「記録する」ボタンに隠れない', calGap >= 8, `${calGap}px`);
   await page.locator('#records .cal-day.has').first().click();
   await page.waitForTimeout(400);
   check('カレンダーの日を押すと記録が開く', await page.locator('.page[data-page="record-detail"], .bsheet').count() >= 1);
@@ -261,6 +270,20 @@ try {
   const zk = await page.locator('#zukan').textContent();
   check('番付「序ノ口」・店数・バッジ（店数のバッジを含む）', zk.includes('序ノ口') && zk.includes('10店制覇') && await page.locator('.badge.earned').count() >= 1);
   check('都道府県のタイル47個・行った店の多い都道府県', await page.locator('.pref-tile').count() === 47 && await page.locator('.pref-top li').count() >= 1);
+  const tiles = await page.locator('.pref-tile').allTextContents();
+  check('都道府県のタイルは正しい略し方（神奈川・和歌山・鹿児島）', ['神奈川', '和歌山', '鹿児島', '北海道'].every(n => tiles.includes(n)) && !tiles.some(t => ['神奈', '和歌', '鹿児'].includes(t)));
+  const regionBreak = await st(() => [...document.querySelectorAll('.pref-region .rname')].every(el => {
+    // 「・」の前後の語の中では折り返さない（同じ語の文字は同じ行）
+    const text = el.textContent, node = el.firstChild && el.firstChild.nodeType === 3 ? el : el;
+    const tops = []; const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT); let t, i = 0;
+    while ((t = walker.nextNode())) for (let k = 0; k < t.length; k++) { const r = document.createRange(); r.setStart(t, k); r.setEnd(t, k + 1); tops.push([text[i++], Math.round(r.getBoundingClientRect().top)]); }
+    return text.split('・').every((w, wi, arr) => { const start = arr.slice(0, wi).join('・').length + (wi ? 1 : 0); const ys = tops.slice(start, start + w.length).map(x => x[1]); return new Set(ys).size <= 1; });
+  }));
+  check('地方の名前は「・」の所でだけ折り返す（「九州・沖／縄」にならない）', regionBreak);
+  const tileTight = await st(() => [...document.querySelectorAll('.pref-tile')].filter(t => t.scrollWidth > t.clientWidth || t.clientWidth - t.scrollWidth < 0).length);
+  check('都道府県のタイルの文字が枠からはみ出さない', tileTight === 0);
+  const nearLine = await st(() => { const g = document.querySelector('.genre-card .gnear'); if (!g) return true; return g.getBoundingClientRect().top >= g.parentElement.getBoundingClientRect().top + 8; });
+  check('ジャンル図鑑のカードは「まだ」と「近くに◯店」の2行', nearLine);
   await shot('44-zukan');
   const prefFit = await st(() => { const c = document.querySelector('#z-pref .card'); return c.scrollWidth <= c.clientWidth + 1 && [...document.querySelectorAll('.pref-tile')].every(t => { const r = t.getBoundingClientRect(), cr = c.getBoundingClientRect(); return r.right <= cr.right + 1 && r.left >= cr.left - 1; }); });
   check('都道府県のタイルが枠の中に全部入る（横スクロールなし）', prefFit);
@@ -360,6 +383,11 @@ try {
   await page.locator('.tabs [data-tab="zukan"]').click();
   await page.waitForTimeout(300);
   await shot('48-zukan-dark');
+  await page.reload();
+  await page.waitForFunction(() => window.__rj && window.__rj.mapView() && window.__rj.mapView().perf.firstShopsAt, null, { timeout: 30000 });
+  check('ダークモードの地図は OpenFreeMap の dark スタイル（出典はそのまま）', await st(() => performance.getEntriesByType('resource').some(e => e.name.endsWith('/styles/dark'))) && (await page.locator('.map-credit').textContent()).includes('OpenStreetMap'));
+  await page.waitForTimeout(1500);
+  await shot('49-map-dark');
   await page.emulateMedia({ colorScheme: 'light' });
 
   // 16. 店のデータの最新版・起動の速さ・現在地を断る

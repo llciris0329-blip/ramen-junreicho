@@ -154,7 +154,11 @@ projects/ramen-app/
 │   ├── css/style.css
 │   ├── js/
 │   │   ├── app.js             … 起動・タブ（地図・リスト・記録・図鑑）・絞り込み
-│   │   ├── pages.js           … 重ねるページ（店の詳細・記録の入力・店選び・店の追加・設定・書き出し/読み込み）
+│   │   ├── pages.js           … 重ねるページの入口（pages/ をまとめて app.js に渡す）
+│   │   ├── pages/core.js      … ページの積み重ね（開く・閉じる・戻る）
+│   │   ├── pages/shop.js      … 店の詳細・ジャンルの付け直し・行きたい・非表示・店選び・店の追加
+│   │   ├── pages/record.js    … 記録の詳細・記録の入力・保存後の全画面広告
+│   │   ├── pages/settings.js  … 設定・非表示にした店・プライバシーポリシー・書き出し/読み込み
 │   │   ├── map.js             … MapLibre の地図
 │   │   ├── native.js          … Android だけ（広告・同意・現在地・共有・戻るボタン）
 │   │   ├── state.js / db.js   … 状態・IndexedDB
@@ -164,7 +168,7 @@ projects/ramen-app/
 │   └── vendor/maplibre/（npm install で写す。git に入れない）
 ├── tools/
 │   ├── test.mjs               … npm test
-│   ├── genre-rules.json / build-shops.mjs / update-osm.mjs / fetch-prefectures.mjs / fetch-places.mjs / lib/
+│   ├── genre-rules.json / genre-coverage.mjs（判定の当たり具合）/ build-shops.mjs / update-osm.mjs / fetch-prefectures.mjs / fetch-places.mjs / lib/
 │   └── app/                   … build-web・serve・copy-vendor・check-release・web-check・emulator-check・アイコン
 ├── android/                   … Capacitor の Android プロジェクト
 ├── data-work/                 … OSM の生データ（ODbL）
@@ -211,6 +215,15 @@ projects/ramen-app/
 4. **店数での制覇**：図鑑に行った店の数、バッジ「10店制覇・50店制覇・100店制覇」、都道府県ごとの行った店の数（多い順に5つ）。
 5. **記録の項目**：訪問時刻（初期値は今。写真の撮影日時（EXIF）があればその日付・時刻。`src/js/exif.js`）、トッピングのタグ（15種・複数）、価格（円・任意）。
 - **書き出しの版 3**：記録の time・toppings・price と wantShops を追加。版 1・2 のファイルも読める。
+
+## 8. 1.0.4（versionCode 5）で変えたこと（review/2026-11-29-review-2.md の「できれば直すこと」）
+- ジャンルの判定：全国の主なチェーン名・ご当地ラーメンの名前・油そばなど（その他）を tools/genre-rules.json に足した。未判定は 83% → 68.6%。ローマ字の店名は大文字・小文字を区別せず、name:en も見る。結果は docs/genre-coverage.md
+- 店名：name がローマ字だけで name:ja があれば name:ja を使う。名前のない店（約270店）は地図・リスト・検索に出さない（記録した店・行きたいの店は出す）
+- 営業時間：日本語で出す（店の詳細は「月〜土 11:30〜14:30、18:00〜21:00／日 定休」、店カードは「今日 11:00〜22:30」）。「Mo-Sa 11:30-14:30, Mo-Sa 18:00-21:00」のような「,」でつないだ決まりも読む
+- 見た目：都道府県のタイルは「神奈川・和歌山・鹿児島」（3文字は幅を広げる）。地方名は「・」でだけ折り返す。ジャンル図鑑のカードは「まだ」と「近くに◯店」の2行。日付・時刻の欄のアイコンは1つ。店名としおりの高さをそろえる。ダークモードの地図は OpenFreeMap の dark スタイル
+- 全画面広告：先に読み込めているときだけ、「保存しました」のあと1秒以内に出す（待たない。保存から1.5秒を過ぎたら出さない）
+- バナーの下のすき間：8px → 16px
+- pages.js を画面ごとのファイル（src/js/pages/）に分け、決まった見た目の style="" を CSS に移した（動きは同じ）
 
 ## 5. やらないこと
 - ネイティブ広告（理由は 1 章）・リワード広告・起動時広告。

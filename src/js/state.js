@@ -40,7 +40,7 @@ export function saveFilter() {
 }
 
 // shops.json の1件 → 画面で使う形
-const fromBase = s => ({ id: s.id, name: s.n || '店名不明のラーメン店', lat: s.la, lon: s.lo, guess: s.g, pref: s.p, hours: s.h || '', web: s.w || '', brand: s.b || '', mine: false });
+const fromBase = s => ({ id: s.id, name: s.n || '名前のない店', noname: !s.n, lat: s.la, lon: s.lo, guess: s.g, pref: s.p, hours: s.h || '', web: s.w || '', brand: s.b || '', mine: false });
 
 function useShopData(j, source) {
   state.dataMeta = { ...j.meta, source };
@@ -107,8 +107,11 @@ export function rebuildShops() {
     return { ...s, genres, genre: genres[0], fixed: !!fixed, soup: genres.includes('iekei') ? normalizeSoup(state.soupStyles[s.id]) : '', hidden: !!state.hiddenShops[s.id], want: !!state.wantShops[s.id] };
   });
   state.shopById = new Map(all.map(s => [s.id, s]));
-  state.allShops = all;
-  state.shops = all.filter(s => !s.hidden);
   state.summary = summarize(state.records);
-  for (const s of state.allShops) s.visits = state.summary.shopVisits[s.id] || 0;
+  for (const s of all) s.visits = state.summary.shopVisits[s.id] || 0;
+  // 名前のない店（OSM に名前が無い。約270店）は地図・リスト・検索に出さない。
+  // 名前が無いと、検索できず、現地で見つけても同じ店か分からないため（docs/genre-coverage.md）。
+  // ただし、記録した店・行きたいにした店は出す（記録の店はいつでも開ける）
+  state.allShops = all.filter(s => !s.noname || s.visits || s.want);
+  state.shops = state.allShops.filter(s => !s.hidden);
 }

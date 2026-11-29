@@ -5,7 +5,7 @@ import path from 'path';
 import assert from 'assert/strict';
 import { ROOT } from './lib/paths.mjs';
 import { classifyGenre } from './lib/genre.mjs';
-import { buildShops, buildPlaces } from './build-shops.mjs';
+import { buildShops, buildPlaces, shopName } from './build-shops.mjs';
 import { findAdsProblems } from './app/check-release.mjs';
 import { GENRES, GENRE_BY_KEY, COLLECTIBLE_GENRES } from '../src/js/genres.js';
 import { PREFECTURES } from '../src/js/prefectures.js';
@@ -15,7 +15,7 @@ import { TEST_ADS, PRODUCTION_ADS, adsFor, isTestAds } from '../src/ads-config.j
 import { parseBackup, makeBackup, sanitizeRecord } from '../src/js/backup.js';
 import { filterShops, sortByDistance, searchByName, normalizeText, activeFilterCount, DEFAULT_FILTER } from '../src/js/filter.js';
 import { validateShopsJson, isNewerData, normalizeGenres, normalizeSoup, REMOTE_SHOPS_URL } from '../src/js/shopdata.js';
-import { openStatus, parseOpeningHours } from '../src/js/hours.js';
+import { openStatus, parseOpeningHours, formatHoursJa, todayHoursJa } from '../src/js/hours.js';
 import { readExifDateTime } from '../src/js/exif.js';
 import { groupByMonth, groupByShop, calendarMonth, VIEW_MODES } from '../src/js/recordviews.js';
 import { TOPPINGS, sanitizePrice } from '../src/js/toppings.js';
@@ -78,9 +78,34 @@ await test('ジャンル判定：「〇〇家」だけでは家系にしない�
   assert.equal(g('ラーメン 田中家'), 'unknown');
   assert.equal(g('らーめん 山田家'), 'unknown');
   assert.equal(g('らーめん 青空'), 'unknown');
-  assert.equal(g('ラーメン山岡家'), 'unknown', 'いろいろな見方があるチェーンは入れない');
   assert.equal(g('塩田屋'), 'unknown', '「塩」だけでは塩にしない');
   assert.equal(g(''), 'unknown');
+});
+await test('ジャンル判定（1.0.4）：主なチェーン・ご当地ラーメン・その他の麺・ローマ字', () => {
+  const g = (name, extra = {}) => classifyGenre({ name, ...extra }, rules);
+  assert.equal(g('幸楽苑 加須店'), 'shoyu');
+  assert.equal(g('ラーメン山岡家'), 'tonkotsu');
+  assert.equal(g('煮干しラーメン山岡家'), 'niboshi', 'ほかのチェーン名を含む名前は先に調べる');
+  assert.equal(g('味噌ラーメン山岡家 すすきの店'), 'miso');
+  assert.equal(g('くるまやラーメン'), 'miso');
+  assert.equal(g('永福町大勝軒'), 'shoyu');
+  assert.equal(g('郡山大勝軒'), 'tsukemen');
+  assert.equal(g('成都正宗担々麺 つじ田'), 'tantan');
+  assert.equal(g('札幌ラーメン どさん子'), 'miso');
+  assert.equal(g('尾道ラーメン 喰海'), 'shoyu');
+  assert.equal(g('ラーメン 札幌駅前店'), 'unknown', '地名だけでは付けない');
+  assert.equal(g('元祖油堂'), 'other');
+  assert.equal(g('汁なし担々麺 X'), 'tantan', '「汁なし」（その他・弱い）より担々を使う');
+  assert.equal(g('油そば 中華そば X'), 'unknown', '弱い言葉どうしで違うジャンル → 未判定');
+  assert.equal(g('Afuri'), 'shio', 'ローマ字は大文字・小文字を区別しない');
+  assert.equal(g('X', { 'name:en': 'Tonkotsu Ramen X' }), 'tonkotsu', 'name:en も見る');
+});
+await test('店名：ローマ字だけの name より name:ja を使う・名前が無ければ name:en', () => {
+  assert.equal(shopName({ name: 'Izobachi Miso Ramen', 'name:ja': 'いそばち味噌らーめん' }), 'いそばち味噌らーめん');
+  assert.equal(shopName({ name: 'AFURI' }), 'AFURI');
+  assert.equal(shopName({ name: '一蘭', 'name:ja': '一蘭 X' }), '一蘭');
+  assert.equal(shopName({ 'name:en': 'Marumaro' }), 'Marumaro');
+  assert.equal(shopName({ cuisine: 'ramen' }), '');
 });
 await test('ジャンル判定：OSM の cuisine タグ', () => {
   assert.equal(classifyGenre({ name: 'X', cuisine: 'ramen;jiro' }, rules), 'jiro');
@@ -90,7 +115,8 @@ await test('ジャンル判定：OSM の cuisine タグ', () => {
 });
 await test('genre-rules.json のジャンルはすべて design.md のキー', () => {
   const keys = [...Object.entries(rules.cuisine).filter(([k]) => !k.startsWith('_')).map(([, v]) => v), ...rules.chains.map(c => c.genre), ...rules.keywords.map(k => k.genre)];
-  for (const k of keys) assert.ok(GENRE_BY_KEY[k] && k !== 'unknown' && k !== 'other', k);
+  // other（その他）は油そば・ちゃんぽんなど10ジャンルの外の麺に使う（1.0.4）
+  for (const k of keys) assert.ok(GENRE_BY_KEY[k] && k !== 'unknown', k);
 });
 await test('ジャンル一覧：12種（その他・未判定を含む）、図鑑は10種', () => {
   assert.deepEqual(GENRES.map(g => g.key), ['iekei', 'shoyu', 'miso', 'shio', 'tonkotsu', 'toripaitan', 'jiro', 'tsukemen', 'niboshi', 'tantan', 'other', 'unknown']);
@@ -172,14 +198,19 @@ await test('全画面広告：出す直前に、いまの画面が「記録の�
   const st = onRecordSaved({ saves: 2, lastShownAt: null }, 0).state;
   assert.equal(onRecordSaved(st, 1000).show, true);
 });
-await test('pages.js：全画面広告は表示の直前に画面を確かめ、出すと決めた時点で数え直す', () => {
-  const t = fs.readFileSync(path.join(ROOT, 'src/js/pages.js'), 'utf8');
+await test('pages/record.js：全画面広告は表示の直前に画面を確かめ、出すと決めた時点で数え直す', () => {
+  const t = fs.readFileSync(path.join(ROOT, 'src/js/pages/record.js'), 'utf8');
   assert.match(t, /showInterstitial\(canShow,/);
   assert.match(t, /showInterstitial\(canShow, \(\) => saveAdState\(markInterstitialShown/, '出すと決めた時点で回数を0に戻して保存する');
   const n0 = fs.readFileSync(path.join(ROOT, 'src/js/native.js'), 'utf8');
   assert.ok(n0.indexOf('onShowing();') < n0.indexOf('return AdMob.showInterstitial()') && n0.indexOf('onShowing();') > 0, '表示を頼む前に onShowing を呼ぶ');
   const n = fs.readFileSync(path.join(ROOT, 'src/js/native.js'), 'utf8');
-  assert.ok((n.match(/if \(!canShow\(\)\)/g) || []).length >= 3, '読み込みの前・読み込みのあと・表示の直前で確かめる');
+  assert.ok((n.match(/if \(!canShow\(\)\)/g) || []).length >= 2, '最初と表示の直前で確かめる');
+  // 1.0.4：先に読み込めていなければ待たずに出さない（保存のあと長く待たせない）
+  const fn = n.slice(n.indexOf('export async function showInterstitial'));
+  assert.match(fn.slice(0, 400), /if \(!inter\.ready\) \{ preloadInterstitial\(\); return 'unavailable'; \}/);
+  assert.ok(INTERSTITIAL_MAX_DELAY_MS <= 1600, '保存から1.6秒以内');
+  assert.match(n, /const GAP = (1[6-9]|[2-9]\d);/, 'バナーの下のすき間は16px以上');
 });
 
 // ---------- 広告ID ----------
@@ -344,6 +375,35 @@ await test('営業時間：営業中／準備中／不明', () => {
   for (const t of ['', 'PH off', 'Jan-Mar Mo 10:00-12:00', '11:30+; Mo off', 'Mo-Fr', 'sunrise-sunset', 'Su[1,3] off']) assert.equal(openStatus(t, at(0, 12)), 'unknown', t);
   assert.ok(parseOpeningHours('Mo-Sa 11:00-15:00'));
 });
+await test('営業時間（1.0.4）：「,」でつないだ足し算の決まり・日本語の表示', () => {
+  const at = (dow, h, m = 0) => new Date(2026, 10, 30 + dow, h, m); // 2026-11-30 は月曜
+  const t = 'Mo-Sa 11:30-14:30, Mo-Sa 18:00-21:00';
+  assert.equal(openStatus(t, at(0, 12)), 'open');
+  assert.equal(openStatus(t, at(0, 19)), 'open', '「,」のあとの決まりは前の決まりに足す');
+  assert.equal(openStatus(t, at(0, 16)), 'closed');
+  assert.equal(openStatus(t, at(6, 12)), 'closed', '日曜は書かれていない');
+  assert.equal(openStatus('Mo-Fr 11:00-14:00, Sa 11:00-15:00', at(5, 14, 30)), 'open');
+  assert.equal(openStatus('Mo,We-Sa 11:00-14:00,17:00-21:00', at(2, 18)), 'open', '曜日の並び・時刻の並びの「,」はこれまでどおり');
+  assert.equal(formatHoursJa('Mo-Su 11:00-22:30'), '月〜日 11:00〜22:30');
+  assert.equal(formatHoursJa('Mo,We-Sa 11:00-14:00,17:00-21:00'), '月・水〜土 11:00〜14:00、17:00〜21:00／火・日 定休');
+  assert.equal(formatHoursJa(t), '月〜土 11:30〜14:30、18:00〜21:00／日 定休');
+  assert.equal(formatHoursJa('Mo-Fr 11:00-15:00; Sa,Su 11:00-21:00; Tu off'), '月・水〜金 11:00〜15:00／土・日 11:00〜21:00／火 定休');
+  assert.equal(formatHoursJa('Mo-Sa 18:00-02:00'), '月〜土 18:00〜翌2:00／日 定休');
+  assert.equal(formatHoursJa('24/7'), '月〜日 24時間');
+  assert.equal(formatHoursJa('PH off'), null, '読めない書き方は null（OSM の文字をそのまま出す）');
+  assert.equal(todayHoursJa(t, at(0, 9)), '今日 11:30〜14:30、18:00〜21:00');
+  assert.equal(todayHoursJa(t, at(6, 9)), '今日 定休');
+});
+await test('画面のコードに決まった見た目の style="" を書かない（ジャンル色など値で変わるものだけ）', () => {
+  const files = ['src/index.html', ...fs.readdirSync(path.join(ROOT, 'src/js')).filter(f => f.endsWith('.js')).map(f => `src/js/${f}`), ...fs.readdirSync(path.join(ROOT, 'src/js/pages')).filter(f => f.endsWith('.js') && !f.startsWith('._')).map(f => `src/js/pages/${f}`)];
+  const bad = [];
+  for (const f of files) for (const m of fs.readFileSync(path.join(ROOT, f), 'utf8').matchAll(/style="([^"]*)"/g)) if (!m[1].includes('${')) bad.push(`${f}: ${m[0]}`);
+  assert.deepEqual(bad, []);
+});
+await test('pages.js は画面ごとのファイルに分けた（pages/）', () => {
+  for (const f of ['core', 'shop', 'record', 'settings']) assert.ok(fs.existsSync(path.join(ROOT, `src/js/pages/${f}.js`)), f);
+  assert.ok(fs.readFileSync(path.join(ROOT, 'src/js/pages.js'), 'utf8').split('\n').length < 20);
+});
 await test('写真の撮影日時（EXIF）を読む', () => {
   // 最小の JPEG：SOI + APP1(Exif, TIFF II, IFD0 に ExifIFD へのポインタ、ExifIFD に DateTimeOriginal)
   const dt = '2026:11:28 12:34:56\0';
@@ -449,7 +509,7 @@ await test('コードに秘密情報・CDN の読み込みが無い', () => {
 });
 
 await test('デザイン v2：紺の色・絵文字が画面のコードに残っていない／アイコンは同梱', () => {
-  const files = ['src/index.html', 'src/css/style.css', 'src/privacy.html', ...fs.readdirSync(path.join(ROOT, 'src/js')).filter(f => f.endsWith('.js') && !f.startsWith('._')).map(f => `src/js/${f}`)];
+  const files = ['src/index.html', 'src/css/style.css', 'src/privacy.html', ...fs.readdirSync(path.join(ROOT, 'src/js')).filter(f => f.endsWith('.js') && !f.startsWith('._')).map(f => `src/js/${f}`), ...fs.readdirSync(path.join(ROOT, 'src/js/pages')).filter(f => f.endsWith('.js') && !f.startsWith('._')).map(f => `src/js/pages/${f}`)];
   for (const f of files) {
     const t = fs.readFileSync(path.join(ROOT, f), 'utf8');
     assert.doesNotMatch(t, /1F3A5F|1E3A5F/i, `${f} に紺が残っている`);

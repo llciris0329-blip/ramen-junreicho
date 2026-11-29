@@ -345,7 +345,6 @@ textarea.input { min-height: 112px; resize: vertical; }
 .pick-row > svg.i { color: var(--ink-sub); }
 .pick-row .main { flex: 1; min-width: 0; }
 .pick-row .name { font-weight: 700; }
-.pick-row input[type=date], .pick-row input[type=time] { border: 0; background: transparent; font-size: 16px; font-weight: 700; color: var(--ink); min-height: 44px; width: 100%; }
 .star-input { display: flex; gap: 4px; }
 .star-input button { width: 52px; height: 52px; border: 0; background: transparent; padding: 0; cursor: pointer; display: grid; place-items: center; }
 .star-input svg.i { width: 36px; height: 36px; fill: var(--line); stroke: var(--line); }
@@ -401,6 +400,35 @@ body.has-fab #toast { bottom: calc(var(--tab-h) + var(--sab) + 84px); }
 /* 都道府県の制覇：地方ごとに並べる（13列のタイル地図は 375px の幅に入らないため） */
 .pref-regions { display: flex; flex-direction: column; gap: 8px; }
 .pref-region { display: flex; gap: 8px; align-items: flex-start; }
-.pref-region .rname { flex: none; width: 64px; font-size: 13px; font-weight: 700; color: var(--ink-sub); padding-top: 6px; line-height: 1.3; }
+.pref-region .rname { flex: none; width: 64px; font-size: 13px; font-weight: 700; color: var(--ink-sub); padding-top: 6px; line-height: 1.3; word-break: keep-all; } /* 「九州・沖縄」は「・」の所（<wbr>）でだけ折り返す */
 .pref-region .tiles { flex: 1; display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
-.pref-region .pref-tile { width: 40px; min-height: 30px; aspect-ratio: auto; font-size: 13px; letter-spacing: 0; }
+.pref-region .pref-tile { width: auto; min-width: 40px; padding: 0 6px; min-height: 30px; aspect-ratio: auto; font-size: 13px; letter-spacing: 0; } /* 3文字（北海道・神奈川・和歌山・鹿児島）は幅を広げる */
+
+/* 1.0.4：画面のコードに書いていた style="" を移したもの（見た目は同じ） */
+.mt4 { margin-top: 4px; } .mt6 { margin-top: 6px; } .mt8 { margin-top: 8px; } .mt12 { margin-top: 12px; } .mt16 { margin-top: 16px; } .mt24 { margin-top: 24px; } .mt32 { margin-top: 32px; }
+.mb12 { margin-bottom: 12px; }
+.m16 { margin: 16px; }
+.pad12 { padding: 12px; } .pad16 { padding: 16px; }
+.grow { flex: 1; }
+.pre-wrap { white-space: pre-wrap; }
+.ink { color: var(--ink); }
+.want-label { color: var(--brand-text); font-weight: 700; }
+.count-accent { color: var(--accent-text); font-weight: 700; }
+.list-hint { padding: 0 16px 8px; }
+.list-head.pick-head { padding: 8px 0; }
+.rec-rows.flush { padding: 0; }
+.row.wrap { flex-wrap: wrap; }
+.seg.full { width: 100%; }
+.sheet-actions.wide-first { grid-template-columns: 1.5fr 1fr; }
+.card-row.genre-sheet-head { margin: 8px 0 12px; }
+.bullets { padding-left: 20px; margin: 0; }
+.bullets.mb12 { margin-bottom: 12px; }
+small.opt { font-weight: 500; }
+/* 日付と時刻：枠の中のアイコンは入力欄のもの1つだけ（前は左にもカレンダーのアイコンがあり二重に見えた） */
+.dt-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.dt-row .input { color: var(--ink); font-weight: 700; font-family: inherit; }
+.dt-date { flex: 1.4; min-width: 150px; }
+.dt-time { flex: 1; min-width: 100px; }
+/* 図鑑のジャンルのカード：「まだ」と「近くに4店」を2行に */
+.genre-card .gnear { display: block; font-size: 13px; }
+.sheet-top .shop-name { padding-top: 10px; } /* しおり・閉じるボタン（48px）の真ん中と店名の1行目をそろえる */
