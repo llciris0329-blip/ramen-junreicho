@@ -13,7 +13,7 @@ import { state, reloadUserData, rebuildShops } from './state.js';
 import { esc, icon, toast, genreChip, shopGenreChips, genreDot, starsHtml, openDialog, openSheet, confirmDialog, photoUrl, dialogOpen, busy, dateLong, dateShort } from './ui.js';
 import * as db from './db.js';
 
-const APP_VERSION = '1.0.2';
+const APP_VERSION = '1.0.3';
 const CONTACT = 'llciris0329@gmail.com';
 let ctx = null; // app.js から受け取る関数（refreshShops・showTab など）
 export function init(c) { ctx = c; }
@@ -80,13 +80,13 @@ export function openShop(id) {
         ${mine.length ? `<div class="photo-strip">${mine.map(r => `<button type="button" data-action="record-detail" data-id="${esc(r.id)}" aria-label="${esc(dateShort(r.date))}の記録">${r.photos && r.photos[0] instanceof Blob ? `<img src="${photoUrl(r.photos[0])}" alt="">` : icon('soup')}</button>`).join('')}</div>`
           : `<div class="card empty" style="padding:16px"><p>まだ記録がありません</p><button type="button" class="btn btn-outline" data-act="record">この店の一杯を記録する</button></div>`}</section>
       <section class="section"><h2>お店の情報</h2><div class="rows">
-        ${row('clock', '営業時間', s.hours ? `${ctx.openLine(s)}<br><span class="sub">${esc(s.hours)}</span>` : '<span class="muted">営業時間不明</span>')}
+        ${row('clock', '営業時間', s.hours ? `${ctx.openLine(s, { statusOnly: true })}<br><span class="sub">${esc(s.hours)}</span>` : '<span class="muted">営業時間不明</span>')}
         ${s.web ? `<a class="row" href="${esc(s.web)}" data-external>${icon('globe')}<span class="k">Webサイト</span><span class="v">${esc(s.web.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</span>${icon('chevron-right', 'chev')}</a>` : ''}
         ${row('map-pin', '場所', esc([prefFullName(s.pref), `ここから${formatDistance(km)}`].filter(Boolean).join('・')))}
         ${row('soup', 'ジャンル', `${esc((s.genres || [s.genre]).map(genreLabel).join('・'))}${!s.fixed && !s.mine ? '<span class="sub">（目安）</span>' : ''}`, { attrs: 'data-act="genre" aria-label="ジャンルを直す"', chev: true })}
         ${(s.genres || []).includes('iekei') ? `<div class="row" style="flex-wrap:wrap">${icon('flame')}<span class="k">スープ</span><span class="sub">家系の作り方（自分で付ける）</span>
           <div class="seg" role="group" aria-label="スープの作り方" style="width:100%">${Object.entries(SOUP_STYLES).map(([k, l]) => `<button type="button" data-soup="${k}" aria-pressed="${s.soup === k}">${esc(l)}</button>`).join('')}</div></div>` : ''}
-        ${row('bookmark', '行きたい', s.want ? '<b style="color:var(--brand)">行きたいリストに入っています</b>' : '<span class="muted">入っていません</span>', { attrs: `data-action="toggle-want" data-id="${esc(id)}"`, chev: true })}
+        ${row('bookmark', '行きたい', s.want ? '<b style="color:var(--brand-text)">行きたいリストに入っています</b>' : '<span class="muted">入っていません</span>', { attrs: `data-action="toggle-want" data-id="${esc(id)}"`, chev: true })}
       </div></section>
       <section class="section"><h2>そのほか</h2><div class="rows">
         ${s.mine ? '' : row('eye-off', '', s.hidden ? 'この店を表示に戻す' : 'この店を非表示にする（閉店など）', { attrs: s.hidden ? `data-act="unhide"` : `data-action="hide-shop" data-id="${esc(id)}"`, chev: true })}
@@ -776,6 +776,9 @@ async function importDataOnce(text) {
         try {
           const b = await dataUrlToBlob(p);
           if (!b.size) throw new Error('空の写真');
+          // 画像として開けるか確かめる（base64 として正しくても画像でないものは外す）
+          const bmp = await createImageBitmap(b);
+          if (bmp.close) bmp.close();
           blobs.push(b);
         } catch { badPhotos++; }
       }

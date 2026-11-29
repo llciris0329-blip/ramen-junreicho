@@ -106,7 +106,7 @@ function renderFilters() {
   const count = filteredShops().length, n = activeFilterCount(state.filter);
   document.querySelectorAll('[data-filter-badge]').forEach(b => { b.hidden = !n; b.textContent = n; });
   const words = filterWords();
-  $('[data-count-pill]').innerHTML = `${icon('store')}<b>${count.toLocaleString()}</b>店${words ? ` ・ ${esc(words)}` : ''}`;
+  $('[data-count-pill]').innerHTML = `${icon('store')}<b>${count.toLocaleString()}</b><span>店</span>${words ? `<span class="cp-w">・${esc(words)}</span>` : ''}`;
   // ジャンルで絞ったときだけ：未判定の店を一緒に出す／出さないの札（「未判定」チップと同じ状態）
   let hint = '';
   const others = genres.filter(g => g !== 'unknown');
@@ -211,8 +211,9 @@ function showMapMessage(title = '地図の背景を読み込めませんでし�
   setTimeout(() => { el.hidden = true; }, 8000);
 }
 // 店の営業時間の行（営業中／準備中／営業時間不明）
-export function openLine(shop, { full = false } = {}) {
+export function openLine(shop, { full = false, statusOnly = false } = {}) {
   const st = openStatus(shop.hours);
+  if (statusOnly) return `<span class="open-${st}">${OPEN_LABEL[st]}</span>`;
   const hours = shop.hours ? esc(full ? shop.hours : shop.hours.length > 22 ? `${shop.hours.slice(0, 21)}…` : shop.hours) : '';
   return `<span class="open-${st}">${OPEN_LABEL[st]}</span>${hours && st !== 'unknown' ? ` ${hours}` : ''}`;
 }
@@ -230,7 +231,7 @@ export function shopCardHtml(shop, { sheet = true } = {}) {
     <div class="tags" style="margin-top:6px">${shopGenreChips(shop, { guess: !shop.fixed && !shop.mine })}
       ${shop.genre === 'unknown' ? `<button type="button" class="btn btn-text" data-action="fix-genre" data-id="${esc(shop.id)}">ジャンルを付ける</button>` : ''}</div>
     <div class="meta"><span>${icon('map-pin')}${esc([prefFullName(shop.pref), formatDistance(km)].filter(Boolean).join('・'))}</span><span>${icon('clock')}${openLine(shop)}</span>
-      ${shop.want ? `<span style="color:var(--brand);font-weight:700">${icon('bookmark')}行きたい</span>` : ''}</div>
+      ${shop.want ? `<span style="color:var(--brand-text);font-weight:700">${icon('bookmark')}行きたい</span>` : ''}</div>
     ${visitedLine(shop)}`;
 }
 function openShopCard(id) {
@@ -312,7 +313,6 @@ function renderList() {
 // ---------- わたしのラーメン帳（記録一覧） ----------
 let calYM = null; // カレンダーで見ている月 [年, 月]
 const viewMode = () => { const v = ls.get('rj.recordsView', 'grid'); return VIEW_MODES.includes(v) ? v : 'grid'; };
-const VIEW_ICONS = { grid: 'layout-grid', list: 'rows-3', shop: 'store', calendar: 'calendar-days' };
 function photoBox(r, { count = true, tag = true } = {}) {
   const photo = r && r.photos && r.photos[0] instanceof Blob ? `<img src="${photoUrl(r.photos[0])}" alt="" loading="lazy">`
     : `<div class="noimg" style="color:${genreColor(r.genre)}">${icon('soup')}<span style="color:var(--ink)">${esc(r.menu || '写真なし')}</span></div>`;
@@ -330,8 +330,8 @@ function renderRecords() {
   }
   const mode = viewMode();
   const head = `<div class="rec-summary"><div class="big">${s.total}<small>杯</small></div>
-    <div class="detail">${s.shopCount} 店・${s.genresDone.length} ジャンル<br>${s.prefs.size} 都道府県</div>
-    <div class="view-switch" role="group" aria-label="並べ方">${VIEW_MODES.map(m => `<button type="button" data-view="${m}" aria-pressed="${m === mode}" aria-label="${VIEW_LABELS[m]}" title="${VIEW_LABELS[m]}">${icon(VIEW_ICONS[m])}</button>`).join('')}</div></div>`;
+    <div class="detail"><span>${s.shopCount} 店</span>・<span>${s.genresDone.length} ジャンル</span>・<span>${s.prefs.size} 都道府県</span></div></div>
+    <div class="view-switch" role="group" aria-label="並べ方">${VIEW_MODES.map(m => `<button type="button" data-view="${m}" aria-pressed="${m === mode}">${VIEW_LABELS[m]}</button>`).join('')}</div>`;
   const notice = ls.get('rj.storageNoticeClosed', '') ? '' : `<div class="card notice">${icon('smartphone')}<div class="txt">記録と写真は<b>この端末の中だけ</b>に保存されています。機種変更の前に書き出してください。<br>
     <button type="button" class="btn btn-text" data-action="open-settings">保存場所とバックアップ ›</button></div>
     <button type="button" class="icon-btn" data-action="close-notice" aria-label="閉じる">${icon('x')}</button></div>`;
@@ -380,6 +380,7 @@ function nearCount(key) {
   return state.shops.filter(s => (s.genres || [s.genre]).includes(key) && distanceKm(state.me, s) <= 3).length;
 }
 const prefShort = name => (name === '北海道' ? name : name.slice(0, 2));
+const PREF_REGIONS = [['北海道・東北', 1, 7], ['関東', 8, 14], ['中部', 15, 23], ['近畿', 24, 30], ['中国', 31, 35], ['四国', 36, 39], ['九州・沖縄', 40, 47]];
 function renderZukan() {
   const s = state.summary;
   const { rank, next, toNext } = rankFor(s.total);
@@ -400,15 +401,16 @@ function renderZukan() {
   const genreCards = COLLECTIBLE_GENRES.map(key => {
     const g = GENRE_BY_KEY[key], n = s.genreCounts[key] || 0, near = n ? null : nearCount(key);
     return `<button type="button" class="genre-card${n ? '' : ' locked'}" data-genre-card="${key}">${genreBadge(key, { size: 44, done: n > 0 })}
-      <div><div class="gname">${esc(g.label)}</div><div class="gcount">${n ? `${n}杯` : `まだ${near != null ? `・近くに${near}店` : ''}`}</div></div></button>`;
+      <div><div class="gname">${esc(g.label)}</div><div class="gcount">${n ? `${n}杯` : `まだ${near != null ? `・<span style="white-space:nowrap">近くに${near}店</span>` : ''}`}</div></div></button>`;
   }).join('');
   const genreHtml = `<section id="z-genre" aria-label="ジャンル図鑑"><div class="sec-head"><h2>ジャンル図鑑</h2><span class="note${left ? '' : ' done'}">${left ? `あと${left}つで「全ジャンル制覇」` : '全ジャンル制覇！'}</span></div>
     <div class="genre-grid">${genreCards}</div></section>`;
-  const rows = Math.max(...PREFECTURES.map(p => p.y)) + 1;
-  const tiles = PREFECTURES.map(p => `<div class="pref-tile${s.prefs.has(p.code) ? ' done' : ''}" style="grid-column:${p.x + 1};grid-row:${p.y + 1}${p.code === 1 ? ';font-size:11px' : ''}" title="${esc(prefFullName(p.code))}${s.prefShopCounts[p.code] ? ` ${s.prefShopCounts[p.code]}店` : ''}">${esc(prefShort(p.name))}</div>`).join('');
+  // 地方ごとに並べる（13列のタイル地図は 375px の幅に入らないため）
+  const regions = PREF_REGIONS.map(([name, from, to]) => `<div class="pref-region"><span class="rname">${name}</span><div class="tiles">${PREFECTURES.filter(p => p.code >= from && p.code <= to)
+    .map(p => `<div class="pref-tile${s.prefs.has(p.code) ? ' done' : ''}" title="${esc(prefFullName(p.code))}${s.prefShopCounts[p.code] ? ` ${s.prefShopCounts[p.code]}店` : ''}">${esc(prefShort(p.name))}</div>`).join('')}</div></div>`).join('');
   const top = Object.entries(s.prefShopCounts).sort((a, b) => b[1] - a[1] || (s.prefCups[b[0]] || 0) - (s.prefCups[a[0]] || 0)).slice(0, 5);
   const prefHtml = `<section id="z-pref" aria-label="都道府県の制覇"><div class="sec-head"><h2>都道府県の制覇</h2><span class="note">${s.prefs.size}/47・${s.shopCount}店</span></div>
-    <div class="card" style="padding:12px"><div class="pref-map" style="grid-template-rows:repeat(${rows},auto)">${tiles}</div>
+    <div class="card" style="padding:12px"><div class="pref-regions">${regions}</div>
     ${top.length ? `<ul class="pref-top">${top.map(([code, n]) => `<li><span>${esc(prefFullName(Number(code)))}</span><span><b>${n}</b>店（${s.prefCups[code] || 0}杯）</span></li>`).join('')}</ul>` : '<p class="sub">記録したお店の場所で数えます</p>'}</div></section>`;
   const badgeHtml = `<section id="z-badge" aria-label="バッジ"><div class="sec-head"><h2>バッジ</h2><span class="note">${badges.filter(b => b.earned).length}/${badges.length}</span></div>
     <ul class="badge-grid">${badges.map(b => `<li class="badge${b.earned ? ' earned' : ''}"><span class="b-ic">${icon(b.icon)}</span><span class="b-name">${esc(b.label)}</span><span class="b-left">${b.earned ? '取った！' : esc(b.left)}</span></li>`).join('')}</ul></section>`;

@@ -75,14 +75,15 @@ export function createMap(container, { center, zoom = 14, onShopClick, onError }
     map.addSource('selected', { type: 'geojson', data: emptyFc() });
     map.addSource('me', { type: 'geojson', data: emptyFc() });
     map.addLayer({
-      id: 'clusters', type: 'circle', source: 'shops', filter: ['has', 'point_count'],
+      // まとまりの丸と数字は、まとまりが無くなる拡大（14以上）では描かない（数字だけが少し残るのを防ぐ）
+      id: 'clusters', type: 'circle', source: 'shops', filter: ['has', 'point_count'], maxzoom: clusterOpts.clusterMaxZoom + 1,
       paint: {
         'circle-color': '#A8322A', 'circle-opacity': 0.9, 'circle-stroke-color': '#fff', 'circle-stroke-width': 2,
         'circle-radius': ['step', ['get', 'point_count'], 16, 20, 20, 100, 26, 500, 32],
       },
     });
     map.addLayer({
-      id: 'cluster-count', type: 'symbol', source: 'shop-labels', filter: ['has', 'point_count'],
+      id: 'cluster-count', type: 'symbol', source: 'shop-labels', filter: ['has', 'point_count'], maxzoom: clusterOpts.clusterMaxZoom + 1,
       layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-font': FONT, 'text-size': 15, 'text-allow-overlap': true, 'text-ignore-placement': true },
       // 現在地の青い点が重なっても読めるよう、朱の縁取りを付ける
       paint: { 'text-color': '#fff', 'text-halo-color': '#8E2A23', 'text-halo-width': 2 },

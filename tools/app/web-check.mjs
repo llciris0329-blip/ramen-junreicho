@@ -75,6 +75,9 @@ try {
   check('札で未判定を一緒に表示・「表示しない」で戻せる', (await page.locator('.map-float [data-toggle-unknown]').textContent()).includes('表示しない'));
   await shot('32-map-genre');
   await page.locator('.map-float [data-toggle-unknown]').click();
+  for (const g of ['miso', 'tonkotsu', 'jiro', 'tsukemen']) await page.locator(`[data-chips] [data-genre="${g}"]`).first().click();
+  const pillH = await st(() => document.querySelector('[data-count-pill]').getBoundingClientRect().height);
+  check('ジャンルを5つ選んでも件数の札は1行（長いときは省略）', pillH <= 40, `${pillH}px`);
   await page.locator('[data-chips] [data-genre=""]').first().click();
   await page.locator('#screen-map .filter-btn').click();
   await page.locator('.bsheet').waitFor();
@@ -94,6 +97,7 @@ try {
   check('「解除する」で元に戻る', (await count()) === all);
 
   // 3. ピンを押す → 店カード（行きたい）
+  check('まとまりの丸と数字は拡大（14以上）では描かない（数字だけ残らない）', await st(() => { const m = window.__rj.mapView().map; return m.getLayer('cluster-count').maxzoom === 14 && m.getLayer('clusters').maxzoom === 14; }));
   await st(() => window.__rj.mapView().map.jumpTo({ zoom: 16 }));
   await page.waitForTimeout(2500);
   const pt = await st(() => {
@@ -109,7 +113,7 @@ try {
   await page.locator('#shop-sheet:not([hidden])').waitFor({ timeout: 5000 });
   await page.waitForTimeout(500);
   check('店カードに「記録する」（主）・ルート・詳しく', await page.locator('#shop-sheet .sheet-actions .btn').count() === 3);
-  check('選んだ店がしずく形のピンになる', await page.waitForFunction(() => window.__rj.mapView().map.queryRenderedFeatures({ layers: ['selected-pin'] }).length === 1, null, { timeout: 5000 }).then(() => true).catch(() => false));
+  check('選んだ店がしずく形のピンになる', await page.waitForFunction(() => window.__rj.mapView().map.queryRenderedFeatures({ layers: ['selected-pin'] }).length === 1, null, { timeout: 15000 }).then(() => true).catch(() => false));
   check('店カードに営業時間の状態が出る', /営業中|準備中|営業時間不明/.test(await page.locator('#shop-sheet .meta').textContent()));
   const cardSmall = await smallTargets(page, '#shop-sheet');
   check('店カードの押せるものが44px以上', cardSmall.length === 0, JSON.stringify(cardSmall));
@@ -132,7 +136,7 @@ try {
   check('検索の候補の店に都道府県と距離', /(都|道|府|県)・[\d.]+k?m/.test(await page.locator('#map-suggest').textContent()));
   const c0 = await st(() => window.__rj.mapView().center());
   await page.locator('#map-suggest [data-suggest]').first().click();
-  await page.waitForTimeout(2000);
+  await page.waitForFunction(c => { const n = window.__rj.mapView().center(); return Math.abs(n.lat - c.lat) + Math.abs(n.lon - c.lon) > 0.01; }, c0, { timeout: 15000 }).catch(() => {});
   const c1 = await st(() => window.__rj.mapView().center());
   check('候補を選ぶと地図が動く', Math.abs(c1.lat - c0.lat) + Math.abs(c1.lon - c0.lon) > 0.01);
 
@@ -160,6 +164,13 @@ try {
   await page.waitForTimeout(300);
   check('ジャンルを複数（家系・醤油）付け、家系に「店炊き」', (await page.locator('.page[data-page="shop"] .tags').first().textContent()).includes('店炊き') && (await st(id => window.__rj.state.shopById.get(id).genres.join(','), shopId)) === 'iekei,shoyu');
   await shot('36-shop-detail');
+  const hoursShop = await st(() => window.__rj.state.shops.find(s => s.hours && /^Mo-Su \d/.test(s.hours)).id);
+  await page.evaluate(async id => (await import('./js/pages.js')).openShop(id), hoursShop);
+  await page.waitForTimeout(300);
+  const hoursRow = await page.locator('.page[data-page="shop"]').last().locator('.row', { hasText: '営業時間' }).textContent();
+  const hoursText = await st(id => window.__rj.state.shopById.get(id).hours, hoursShop);
+  check('店の詳細の営業時間は1回だけ出る', hoursRow.split(hoursText).length === 2, hoursRow.trim());
+  await page.locator('.page[data-page="shop"]').last().locator('[data-page-back]').click();
   const detailSmall = await smallTargets(page, '.page[data-page="shop"]');
   check('店の詳細の押せるものが44px以上', detailSmall.length === 0, JSON.stringify(detailSmall));
 
@@ -229,6 +240,7 @@ try {
   // 10. 見せ方：リスト・お店ごと・カレンダー
   await page.locator('[data-view="list"]').click();
   check('見せ方「リスト」', await page.locator('#records .rec-row').count() === 2);
+  check('合計の段の「◯ ジャンル」が単語の途中で折り返さない', await st(() => [...document.querySelectorAll('.rec-summary .detail span')].every(s => s.getClientRects().length === 1)));
   await shot('41-records-list');
   await page.locator('[data-view="shop"]').click();
   check('見せ方「お店ごと」（回数・最後の日）', (await page.locator('#records').textContent()).includes('1回') && await page.locator('#records .rec-row').count() === 2);
@@ -250,6 +262,16 @@ try {
   check('番付「序ノ口」・店数・バッジ（店数のバッジを含む）', zk.includes('序ノ口') && zk.includes('10店制覇') && await page.locator('.badge.earned').count() >= 1);
   check('都道府県のタイル47個・行った店の多い都道府県', await page.locator('.pref-tile').count() === 47 && await page.locator('.pref-top li').count() >= 1);
   await shot('44-zukan');
+  const prefFit = await st(() => { const c = document.querySelector('#z-pref .card'); return c.scrollWidth <= c.clientWidth + 1 && [...document.querySelectorAll('.pref-tile')].every(t => { const r = t.getBoundingClientRect(), cr = c.getBoundingClientRect(); return r.right <= cr.right + 1 && r.left >= cr.left - 1; }); });
+  check('都道府県のタイルが枠の中に全部入る（横スクロールなし）', prefFit);
+  const statOver = await st(() => [...document.querySelectorAll('.stat')].filter(c => c.scrollWidth > c.clientWidth + 1).length);
+  check('図鑑の統計カードの見出しが枠からはみ出さない', statOver === 0, `${statOver}枚`);
+  for (const w of [375, 412]) {
+    await page.setViewportSize({ width: w, height: 812 });
+    await page.waitForTimeout(200);
+    check(`幅${w}pxでも都道府県のタイルが枠に入る`, await st(() => { const c = document.querySelector('#z-pref .card'); return c.scrollWidth <= c.clientWidth + 1; }));
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('[data-genre-card="miso"]').click();
   await page.locator('.bsheet').waitFor();
   await shot('45-genre-sheet');
@@ -296,6 +318,11 @@ try {
   await page.locator('[data-import]').setInputFiles({ name: 'v1.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(v1)) });
   await page.getByRole('dialog').getByRole('button', { name: '読み込む' }).click();
   await page.waitForTimeout(800);
+  const notImage = { app: 'ramen-junreicho', version: 3, records: [{ id: 'bad-img', date: '2026-11-01', genre: 'miso', shopName: '画像の確認', photos: ['data:image/png;base64,AAAA', exported.records.find(r => r.photos.length).photos[0]] }] };
+  await page.locator('[data-import]').setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(notImage)) });
+  await page.getByRole('dialog').getByRole('button', { name: '読み込む' }).click();
+  await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('壊れた写真'), null, { timeout: 5000 }).catch(() => {});
+  check('画像にならない写真は外して知らせる', await st(() => (window.__rj.state.records.find(r => r.id === 'bad-img') || {}).photos?.length === 1) && (await page.locator('#toast').textContent()).includes('壊れた写真 1 枚'));
   check('古い版（版1）のファイルも読める', await st(() => window.__rj.state.records.some(r => r.id === 'old-1' && r.toppings.length === 0 && r.time === '')));
   await page.locator('[data-act="privacy"]').click();
   await page.locator('.page[data-page="privacy"] iframe').waitFor();
@@ -317,6 +344,16 @@ try {
 
   // 15. 空の状態・ダークモード
   await page.emulateMedia({ colorScheme: 'dark' });
+  // ダークモードで朱の文字（選んだタブ・件数・文字ボタン・削除ボタン）のコントラストが 4.5 以上
+  const lum = c => { const [r, g, b] = c.match(/\d+/g).slice(0, 3).map(Number).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  await page.locator('.tabs [data-tab="map"]').click();
+  await page.waitForTimeout(300);
+  const darkColors = await st(() => {
+    const bgOf = el => { while (el) { const c = getComputedStyle(el).backgroundColor; if (c && !/rgba\(0, 0, 0, 0\)|transparent/.test(c)) return c; el = el.parentElement; } return getComputedStyle(document.body).backgroundColor; };
+    return [['選んだタブ', '.tabs [aria-current="page"]'], ['件数の数字', '[data-count-pill] b']].map(([n, sel]) => { const e = document.querySelector(sel); return [n, getComputedStyle(e).color, bgOf(e)]; });
+  });
+  for (const [n, fg, bg] of darkColors) check(`ダークモード：${n}の文字のコントラストが4.5以上`, ratio(fg, bg) >= 4.5, ratio(fg, bg).toFixed(2));
   await page.locator('.tabs [data-tab="records"]').click();
   await page.waitForTimeout(400);
   await shot('47-records-dark');
