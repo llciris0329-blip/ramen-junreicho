@@ -152,8 +152,6 @@ main { position: fixed; top: calc(var(--header-h) + var(--sat)); bottom: calc(va
 .count-pill .cp-w { overflow: hidden; text-overflow: ellipsis; min-width: 0; } /* 絞り込みの言葉が長いときは1行で省略 */
 .count-pill b { color: var(--brand-text); font-size: 16px; }
 .count-pill svg.i { width: 18px; height: 18px; }
-.hint-pill { min-height: 44px; padding: 6px 14px; border-radius: var(--r-m); background: var(--surface); border: 1.5px dashed #B9ADA2; font-size: 15px; color: var(--ink); text-align: left; cursor: pointer; box-shadow: var(--shadow-1); line-height: 1.4; }
-.hint-pill u { color: var(--brand-text); font-weight: 700; }
 .fab-loc { position: absolute; right: 16px; bottom: 36px; z-index: 4; width: 52px; height: 52px; border-radius: 50%; border: 0; background: var(--surface); box-shadow: var(--shadow-2); display: grid; place-items: center; color: var(--ink); cursor: pointer; }
 .map-credit { position: absolute; right: 0; bottom: 0; z-index: 4; font-size: 11px; line-height: 1.4; padding: 2px 6px; background: rgba(255,255,255,.85); color: #333; border-radius: 6px 0 0 0; text-decoration: none; }
 .map-message { position: absolute; left: 16px; right: 16px; top: 35%; z-index: 5; padding: 16px; border-radius: var(--r-l); text-align: center; background: var(--surface); box-shadow: var(--shadow-2); }
@@ -414,7 +412,6 @@ body.has-fab #toast { bottom: calc(var(--tab-h) + var(--sab) + 84px); }
 .ink { color: var(--ink); }
 .want-label { color: var(--brand-text); font-weight: 700; }
 .count-accent { color: var(--accent-text); font-weight: 700; }
-.list-hint { padding: 0 16px 8px; }
 .list-head.pick-head { padding: 8px 0; }
 .rec-rows.flush { padding: 0; }
 .row.wrap { flex-wrap: wrap; }
@@ -432,9 +429,49 @@ small.opt { font-weight: 500; }
 /* 図鑑のジャンルのカード：「まだ」と「近くに4店」を2行に */
 .genre-card .gnear { display: block; font-size: 13px; }
 .sheet-top .shop-name { padding-top: 10px; } /* しおり・閉じるボタン（48px）の真ん中と店名の1行目をそろえる */
-/* ダークモードの地図の出典の帯（白いと暗い地図の上で目立つため） */
-@media (prefers-color-scheme: dark) { .map-credit { background: rgba(26, 20, 18, .85); color: #D8CFC8; } }
+/* 暗い地図の出典の帯（白いと暗い地図の上で目立つため） */
+html.map-dark .map-credit { background: rgba(26, 20, 18, .85); color: #D8CFC8; } /* 地図を暗くしたときだけ（端末のダークモードではなく地図の明暗に合わせる） */
 .break-all { word-break: break-all; }
 /* 入力の誤り（価格など）：その場で知らせる */
 .field-error { margin-top: 6px; color: var(--brand-text); font-size: 15px; font-weight: 700; }
 .input.invalid { border-color: var(--brand-text); }
+/* ---------- 1.0.6：リワード広告のごほうび ---------- */
+/* ラーメンおみくじの丸ボタン：現在地ボタンの上 */
+.fab-omikuji { bottom: 100px; color: var(--brand-text); }
+/* バナーの近くの「広告を24時間消す」：バナーが出ているときだけ（native.js が html に banner-on を付ける） */
+.adfree-row { display: none; }
+html.banner-on .adfree-row { display: flex; justify-content: flex-end; padding: 0 16px 4px; max-width: 720px; margin: 0 auto; }
+.adfree-mini { min-height: 44px; padding: 0 12px; border: 0; background: transparent; color: var(--ink-sub); font-size: 14px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+/* 図鑑のきせかえ：番付のカードの色（--sk1・--sk2）と、図鑑の差し色（--sk-accent） */
+.skin-row { display: flex; justify-content: flex-end; margin-top: 4px; }
+.rank-card.skin-kin { background: linear-gradient(135deg, #B8892B, #7A5A12); }
+.rank-card.skin-ai { background: linear-gradient(135deg, #2D4F7C, #1A2F4F); }
+.rank-card.skin-matcha { background: linear-gradient(135deg, #5E7D3A, #3B5222); }
+.rank-card.skin-sakura { background: linear-gradient(135deg, #C4677F, #8E3D55); }
+.rank-card.skin-sumi { background: linear-gradient(135deg, #3A3533, #161312); }
+.rank-card.skin-yuzu { background: linear-gradient(135deg, #C9932A, #8F5F10); }
+.rank-card .skin-title { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 6px; padding: 2px 10px; border-radius: var(--r-full); background: rgba(255,255,255,.18); font-size: 14px; font-weight: 800; }
+#zukan.skin-kin .genre-card:not(.locked) .gcount, #zukan.skin-yuzu .genre-card:not(.locked) .gcount { color: #9A6A0E; }
+#zukan.skin-ai .genre-card:not(.locked) .gcount { color: #2D4F7C; }
+#zukan.skin-matcha .genre-card:not(.locked) .gcount { color: #4E6B2C; }
+#zukan.skin-sakura .genre-card:not(.locked) .gcount { color: #A84C66; }
+#zukan.skin-sumi .genre-card:not(.locked) .gcount { color: var(--ink); }
+@media (prefers-color-scheme: dark) {
+  #zukan.skin-kin .genre-card:not(.locked) .gcount, #zukan.skin-yuzu .genre-card:not(.locked) .gcount { color: #E8C06A; }
+  #zukan.skin-ai .genre-card:not(.locked) .gcount { color: #9DB8E0; }
+  #zukan.skin-matcha .genre-card:not(.locked) .gcount { color: #A9C97F; }
+  #zukan.skin-sakura .genre-card:not(.locked) .gcount { color: #F0A3B8; }
+}
+.skin-list { display: flex; flex-direction: column; gap: 8px; }
+.skin-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 12px; border-radius: var(--r-m); border: 1.5px solid var(--line); background: var(--surface); color: var(--ink); text-align: left; cursor: pointer; }
+.skin-item[aria-pressed="true"] { border-color: var(--brand-text); }
+.skin-item .swatch { flex: none; width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(135deg, #A8322A, #7E241E); }
+.skin-item.skin-kin .swatch { background: linear-gradient(135deg, #B8892B, #7A5A12); }
+.skin-item.skin-ai .swatch { background: linear-gradient(135deg, #2D4F7C, #1A2F4F); }
+.skin-item.skin-matcha .swatch { background: linear-gradient(135deg, #5E7D3A, #3B5222); }
+.skin-item.skin-sakura .swatch { background: linear-gradient(135deg, #C4677F, #8E3D55); }
+.skin-item.skin-sumi .swatch { background: linear-gradient(135deg, #3A3533, #161312); }
+.skin-item.skin-yuzu .swatch { background: linear-gradient(135deg, #C9932A, #8F5F10); }
+.skin-item .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.skin-item .txt small { color: var(--ink-sub); font-size: 14px; }
+.skin-item .state { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 700; color: var(--brand-text); }

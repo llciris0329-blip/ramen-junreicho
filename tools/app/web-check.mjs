@@ -69,12 +69,12 @@ try {
   await page.locator('[data-chips] [data-genre="iekei"]').first().click();
   const iekei = await count();
   check('チップ「家系」で絞り込める', iekei < all && iekei > 0, `${all} → ${iekei}`);
-  const hintText = await page.locator('.map-float [data-toggle-unknown]').textContent();
-  check('ジャンルで絞ると「未判定の店も◯店あります」の札が出る', /未判定の店も [\d,]+ 店/.test(hintText));
-  await page.locator('.map-float [data-toggle-unknown]').click();
-  check('札で未判定を一緒に表示・「表示しない」で戻せる', (await page.locator('.map-float [data-toggle-unknown]').textContent()).includes('表示しない'));
+  // 1.0.6：「未判定の店も◯店あります」の案内は出さない（未判定は「未判定」チップと絞り込みシートで出す）
+  check('ジャンルで絞っても「未判定の店も◯店」の案内は出ない（地図・リスト）', await page.locator('[data-toggle-unknown], [data-hint], .hint-pill').count() === 0 && !(await page.locator('body').textContent()).includes('未判定の店も'));
+  await page.locator('[data-chips] [data-genre="unknown"]').first().click();
+  check('「未判定」チップで未判定の店も一緒に出せる', (await count()) > iekei && await st(() => window.__rj.state.filter.genres.join(',')) === 'iekei,unknown');
   await shot('32-map-genre');
-  await page.locator('.map-float [data-toggle-unknown]').click();
+  await page.locator('[data-chips] [data-genre="unknown"]').first().click();
   for (const g of ['miso', 'tonkotsu', 'jiro', 'tsukemen']) await page.locator(`[data-chips] [data-genre="${g}"]`).first().click();
   const pillH = await st(() => document.querySelector('[data-count-pill]').getBoundingClientRect().height);
   check('ジャンルを5つ選んでも件数の札は1行（長いときは省略）', pillH <= 40, `${pillH}px`);
@@ -402,16 +402,32 @@ try {
   await page.locator('.tabs [data-tab="zukan"]').click();
   await page.waitForTimeout(300);
   await shot('48-zukan-dark');
+  // 1.0.6：端末がダークモードでも地図は明るい（liberty）。設定の「地図を暗くする」をオンにしたときだけ dark
   await page.reload();
   await page.waitForFunction(() => window.__rj && window.__rj.mapView() && window.__rj.mapView().perf.firstShopsAt, null, { timeout: 30000 });
-  check('ダークモードの地図は OpenFreeMap の dark スタイル（出典はそのまま）', await st(() => performance.getEntriesByType('resource').some(e => e.name.endsWith('/styles/dark'))) && (await page.locator('.map-credit').textContent()).includes('OpenStreetMap'));
-  await page.waitForTimeout(1500);
-  await shot('49-map-dark');
-  check('ダークモードの地図の出典の帯は暗い色', await st(() => { const c = getComputedStyle(document.querySelector('.map-credit')).backgroundColor.match(/\d+/g).map(Number); return c[0] + c[1] + c[2] < 200; }));
-  // アプリを開いたまま明るさの設定を変えると、地図のスタイルも切り替わり、店の層も足し直される
+  const creditSum = () => st(() => getComputedStyle(document.querySelector('.map-credit')).backgroundColor.match(/\d+/g).slice(0, 3).map(Number).reduce((a, b) => a + b, 0));
+  check('端末がダークモードでも地図は明るい地図（liberty）・出典の帯も明るい', await st(() => window.__rj.mapView().styleUrl().endsWith('/styles/liberty') && !performance.getEntriesByType('resource').some(e => e.name.endsWith('/styles/dark'))) && (await creditSum()) > 600);
+  await page.waitForTimeout(1000);
+  await shot('49-map-darkmode-light-map');
+  await page.locator('#menu-btn').click();
+  const darkSw = page.locator('.page[data-page="settings"] [data-switch="mapDark"]');
+  check('設定に「地図を暗くする」（初期オフ）', (await darkSw.getAttribute('aria-checked')) === 'false');
+  await darkSw.click();
+  await page.evaluate(async () => (await import('./js/pages.js')).closeAllPages());
+  const darkOn = await page.waitForFunction(() => { const v = window.__rj.mapView(); return v.styleUrl().endsWith('/styles/dark') && v.map.isStyleLoaded() && !!v.map.getLayer('shop-points') && v.map.querySourceFeatures('shops').length > 0; }, null, { timeout: 20000 }).then(() => true).catch(() => false);
+  check('「地図を暗くする」をオンにすると dark スタイル（店の層も残る）・出典の帯も暗い', darkOn && (await creditSum()) < 200 && (await page.locator('.map-credit').textContent()).includes('OpenStreetMap'));
+  await page.waitForTimeout(1000);
+  await shot('50-map-dark-setting');
   await page.emulateMedia({ colorScheme: 'light' });
-  const switched = await page.waitForFunction(() => { const v = window.__rj.mapView(); return v.styleUrl().endsWith('/styles/liberty') && v.map.isStyleLoaded() && !!v.map.getLayer('shop-points') && v.map.querySourceFeatures('shops').length > 0; }, null, { timeout: 20000 }).then(() => true).catch(() => false);
-  check('開いたまま明るさの設定を変えると地図のスタイルも切り替わる（店の層も残る）', switched);
+  await page.waitForTimeout(500);
+  check('オンのときは端末がライトでも暗い地図のまま', await st(() => window.__rj.mapView().styleUrl().endsWith('/styles/dark')));
+  await page.reload();
+  await page.waitForFunction(() => window.__rj && window.__rj.mapView() && window.__rj.mapView().perf.firstShopsAt, null, { timeout: 30000 });
+  check('「地図を暗くする」は読み直しても覚えている', await st(() => window.__rj.mapView().styleUrl().endsWith('/styles/dark')));
+  await page.locator('#menu-btn').click();
+  await page.locator('.page[data-page="settings"] [data-switch="mapDark"]').click();
+  await page.evaluate(async () => (await import('./js/pages.js')).closeAllPages());
+  check('オフに戻すと明るい地図', await page.waitForFunction(() => window.__rj.mapView().styleUrl().endsWith('/styles/liberty') && window.__rj.mapView().map.isStyleLoaded(), null, { timeout: 20000 }).then(() => true).catch(() => false));
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.emulateMedia({ colorScheme: 'light' });
 
@@ -427,6 +443,107 @@ try {
   await page.waitForTimeout(500);
   const back2 = await st(() => ({ url: location.href, map: !document.querySelector('#screen-map').hidden }));
   check('Web 版のブラウザの「戻る」で、重ねたページ → 地図タブの順に戻る（アプリの外に出ない）', back1.url.startsWith(BASE) && back1.pages === 0 && back1.records && back2.url.startsWith(BASE) && back2.map, JSON.stringify([back1, back2]));
+
+  // 17. リワード広告のごほうび（Web 版：広告なしでそのまま渡す。24時間広告なしは出さない）
+  await page.evaluate(async () => (await import('./js/pages.js')).closeAllPages());
+  await st(() => { localStorage.removeItem('rj.omikuji'); localStorage.removeItem('rj.skins'); window.__rj.showTab('map'); });
+  await page.locator('#omikuji-btn').click();
+  await page.locator('#shop-sheet:not([hidden])').waitFor({ timeout: 5000 });
+  const om1 = await st(() => { const id = document.querySelector('#shop-sheet [data-action="toggle-want"]').dataset.id; const s = window.__rj.state.shopById.get(id); return { id, visited: !!s.visits, hidden: s.hidden, noname: s.noname }; });
+  check('おみくじ：1回目は無料で、まだ行っていない店の店カードが出る', !om1.visited && !om1.hidden && !om1.noname && (await toastText()).includes('今日の一杯'));
+  await shot('51-omikuji');
+  await page.locator('#shop-sheet [data-action="close-sheet"]').click();
+  await page.locator('#omikuji-btn').click();
+  const omDlg = page.getByRole('dialog');
+  check('おみくじ：引き直しは、何がもらえるかを見せてから選ぶ', (await omDlg.textContent()).includes('もう1回引けます'));
+  await omDlg.getByRole('button', { name: 'もらう' }).click();
+  await page.waitForTimeout(600);
+  const om2 = await st(() => document.querySelector('#shop-sheet [data-action="toggle-want"]').dataset.id);
+  check('おみくじ：引き直すと別の店', om2 !== om1.id);
+  await page.locator('#shop-sheet [data-action="close-sheet"]').click();
+  await st(() => window.__rj.showTab('zukan'));
+  await page.locator('[data-action="skins"]').click();
+  const skinSheet = page.locator('.bsheet');
+  check('きせかえ：5〜8種類と、開け方（広告を見て開ける）が出る', (await skinSheet.locator('.skin-item').count()) >= 6 && (await skinSheet.textContent()).includes('広告を見て開ける'));
+  await skinSheet.locator('[data-value="kin"]').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'もらう' }).click();
+  await page.waitForTimeout(500);
+  check('きせかえ：開けると番付のカードの色と称号が変わる', await page.locator('#zukan .rank-card.skin-kin .skin-title').count() === 1 && (await page.locator('#zukan .rank-card').textContent()).includes('黄金の箸'));
+  await shot('52-zukan-skin');
+  await page.locator('[data-action="skins"]').click();
+  await page.locator('.bsheet [data-value="default"]').click();
+  await page.waitForTimeout(300);
+  check('きせかえ：いつでも元に戻せる', await page.locator('#zukan .rank-card.skin-default').count() === 1);
+  check('Web 版には「広告を24時間消す」を出さない（もともと広告が無い）', !(await page.locator('.adfree-row').first().isVisible()));
+  await st(() => { localStorage.removeItem('rj.skins'); window.__rj.showTab('map'); });
+
+  // 18. アプリの中（Capacitor をまねる）：リワード広告の流れ
+  const ctxN = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'ja-JP' });
+  await ctxN.addInitScript(() => {
+    const listeners = {};
+    window.__mock = { reward: 'rewarded', calls: [] };
+    const fire = (ev, data) => (listeners[ev] || []).forEach(f => f(data));
+    const admob = {
+      requestConsentInfo: async () => ({ canRequestAds: true, status: 'NOT_REQUIRED', isConsentFormAvailable: false }),
+      initialize: async () => {}, showBanner: async () => { setTimeout(() => fire('bannerAdSizeChanged', { height: 60 }), 50); },
+      hideBanner: async () => {}, resumeBanner: async () => {},
+      prepareRewardVideoAd: async o => { window.__mock.calls.push(['prepareReward', o.adId]); if (window.__mock.reward === 'unavailable') throw new Error('no fill'); return {}; },
+      showRewardVideoAd: async () => {
+        window.__mock.calls.push(['showReward']);
+        if (window.__mock.reward === 'rewarded') { fire('onRewardedVideoAdReward', { type: 'Reward', amount: 1 }); setTimeout(() => fire('onRewardedVideoAdDismissed'), 30); return { type: 'Reward', amount: 1 }; }
+        setTimeout(() => fire('onRewardedVideoAdDismissed'), 30);
+        const e = new Error('Rewarded ad dismissed before earning a reward.'); e.code = 'REWARDED_AD_CANCELLED'; throw e;
+      },
+    };
+    const plugin = name => new Proxy(name === 'AdMob' ? admob : {}, { get: (t, k) => {
+      if (k === 'addListener') return async (ev, f) => { (listeners[ev] = listeners[ev] || []).push(f); return { remove: async () => { listeners[ev] = (listeners[ev] || []).filter(x => x !== f); } }; };
+      if (k in t) return t[k];
+      if (k === 'then') return undefined;
+      return async () => ({});
+    } });
+    window.Capacitor = { isNativePlatform: () => true, registerPlugin: plugin, getPlatform: () => 'android' };
+    // 出たトーストを順に覚える（続けて出ると前のものが上書きされるため）
+    window.__toasts = [];
+    document.addEventListener('DOMContentLoaded', () => new MutationObserver(() => { const t = document.getElementById('toast'); if (t && t.textContent) window.__toasts.push(t.textContent); }).observe(document.getElementById('toast'), { childList: true, subtree: true, characterData: true }));
+  });
+  const pn = await ctxN.newPage(); watch(pn, '（アプリをまねる）');
+  await pn.route('**/ads-build.json', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"mode":"test"}' }));
+  await pn.goto(BASE);
+  await pn.getByRole('button', { name: '使わない' }).click();
+  await pn.waitForFunction(() => window.__rj && window.__rj.mapView() && window.__rj.mapView().perf.firstShopsAt, null, { timeout: 30000 });
+  await pn.evaluate(() => window.__rj.showTab('list'));
+  await pn.waitForFunction(() => document.documentElement.classList.contains('banner-on'), null, { timeout: 10000 });
+  check('アプリ：バナーが出ている画面に「広告を24時間消す」が出る', await pn.locator('#screen-list .adfree-mini').isVisible());
+  await pn.locator('#screen-list .adfree-mini').click();
+  check('アプリ：見る前に何がもらえるかを見せる', (await pn.getByRole('dialog').textContent()).includes('24時間'));
+  await pn.evaluate(() => { window.__mock.reward = 'dismissed'; });
+  await pn.getByRole('dialog').getByRole('button', { name: '広告を見る' }).click();
+  await pn.waitForTimeout(500);
+  check('アプリ：途中で閉じたらごほうびなし', await pn.evaluate(() => !localStorage.getItem('rj.adFreeUntil') && document.documentElement.classList.contains('banner-on')));
+  await pn.evaluate(() => { window.__mock.reward = 'rewarded'; });
+  await pn.locator('#screen-list .adfree-mini').click();
+  await pn.getByRole('dialog').getByRole('button', { name: '広告を見る' }).click();
+  await pn.waitForFunction(() => !document.documentElement.classList.contains('banner-on'), null, { timeout: 5000 }).catch(() => {});
+  check('アプリ：最後まで見たら24時間バナーを出さない（テスト用のリワードID）', await pn.evaluate(() => !document.documentElement.classList.contains('banner-on') && JSON.parse(localStorage.getItem('rj.adFreeUntil')) - Date.now() > 23.9 * 3600e3 && window.__mock.calls.some(c => c[0] === 'prepareReward' && c[1] === 'ca-app-pub-3940256099942544/5224354917')));
+  await pn.locator('#menu-btn').click();
+  check('アプリ：設定に広告なしの残り時間', /残り 2[34]時間\d+分|残り 24時間0分/.test(await pn.locator('#ads-section').textContent()));
+  await pn.evaluate(async () => (await import('./js/pages.js')).closeAllPages());
+  await pn.evaluate(() => { window.__rj.showTab('map'); localStorage.removeItem('rj.omikuji'); window.__mock.reward = 'unavailable'; });
+  await pn.locator('#omikuji-btn').click();
+  await pn.locator('#shop-sheet:not([hidden])').waitFor({ timeout: 5000 });
+  await pn.locator('#shop-sheet [data-action="close-sheet"]').click();
+  await pn.locator('#omikuji-btn').click();
+  await pn.getByRole('dialog').getByRole('button', { name: '広告を見て引き直す' }).click();
+  await pn.waitForTimeout(800);
+  const omUn = await pn.evaluate(() => ({ toasts: window.__toasts.join('｜'), st: JSON.parse(localStorage.getItem('rj.omikuji')) }));
+  check('アプリ：広告を用意できないときは「今は広告を用意できません」で、1回だけ無料で引き直せる', omUn.toasts.includes('今は広告を用意できないので、今日は1回だけ無料で引き直しました') && omUn.st.draws === 2 && omUn.st.fallbackUsed, JSON.stringify(omUn));
+  await pn.waitForTimeout(3000);
+  await pn.locator('#shop-sheet [data-action="close-sheet"]').click();
+  await pn.locator('#omikuji-btn').click();
+  await pn.getByRole('dialog').getByRole('button', { name: '広告を見て引き直す' }).click();
+  await pn.waitForTimeout(500);
+  check('アプリ：無料の引き直しは1日1回だけ', (await pn.evaluate(() => window.__toasts.join('｜'))).includes('また明日') && JSON.parse(await pn.evaluate(() => localStorage.getItem('rj.omikuji'))).draws === 2);
+  await ctxN.close();
 
   // 16. 店のデータの最新版・起動の速さ・現在地を断る
   const bundled = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/data/shops.json'), 'utf8'));

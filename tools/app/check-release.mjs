@@ -14,6 +14,7 @@ export function findAdsProblems(prod, test) {
     appId: new RegExp(`^ca-app-pub-${pub}~\\d{10}$`),
     banner: new RegExp(`^ca-app-pub-${pub}/\\d{10}$`),
     interstitial: new RegExp(`^ca-app-pub-${pub}/\\d{10}$`),
+    rewarded: new RegExp(`^ca-app-pub-${pub}/\\d{10}$`),
     publisherId: new RegExp(`^${PUBLISHER_ID}$`),
   };
   for (const [key, re] of Object.entries(rules)) {
@@ -23,7 +24,7 @@ export function findAdsProblems(prod, test) {
     else if (!re.test(v)) problems.push(`${key} の形が違います（${v}）`);
     else if (test && Object.values(test).includes(v)) problems.push(`${key} がテスト用のIDのままです`);
   }
-  if (prod && prod.banner && prod.banner === prod.interstitial) problems.push('banner と interstitial が同じIDです');
+  if (prod) { const units = ['banner', 'interstitial', 'rewarded'].map(k => prod[k]).filter(Boolean); if (new Set(units).size !== units.length) problems.push('広告ユニットIDが重なっています（banner・interstitial・rewarded は別々のID）'); }
   return problems;
 }
 

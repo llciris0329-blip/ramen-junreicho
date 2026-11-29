@@ -7,8 +7,10 @@ import * as db from '../db.js';
 import { ctx, openPage, row, todayStr } from './core.js';
 import { unhideShop } from './shop.js';
 import { albumOn } from './record.js';
+import { mapDarkOn } from '../map.js';
+import { adFreeLeft } from '../reward-ui.js';
 
-const APP_VERSION = '1.0.5';
+const APP_VERSION = '1.0.6';
 const CONTACT = 'llciris0329@gmail.com';
 
 // ---------- 設定・このアプリについて（見出し＋行のリスト） ----------
@@ -19,9 +21,13 @@ export function openSettings() {
     const photos = state.records.flatMap(r => r.photos || []);
     const mb = photos.reduce((n, b) => n + (b.size || 0), 0) / 1048576;
     const meta = state.dataMeta || {};
-    const sw = (key, on, label, sub) => `<div class="row">${icon(key === 'album' ? 'camera' : 'soup')}<span class="v">${label}${sub ? `<br><span class="sub">${sub}</span>` : ''}</span><button type="button" class="switch" role="switch" data-switch="${key}" aria-checked="${on}" aria-label="${esc(label)}"></button></div>`;
+    const sw = (key, on, label, sub) => `<div class="row">${icon({ album: 'camera', mapDark: 'map' }[key] || 'soup')}<span class="v">${label}${sub ? `<br><span class="sub">${sub}</span>` : ''}</span><button type="button" class="switch" role="switch" data-switch="${key}" aria-checked="${on}" aria-label="${esc(label)}"></button></div>`;
     const hiddenList = Object.entries(state.hiddenShops).sort((a, b) => b[1].at - a[1].at);
     const privacyRow = ctx.native && ctx.native.privacyOptionsRequired() ? row('shield-check', '', '広告の同意をやり直す', { attrs: 'data-act="privacy-options"', chev: true }) : '';
+    // 24時間広告なし（リワード広告。アプリの中だけ。Web 版はもともと広告が無いので出さない）
+    const adFreeRow = !ctx.native ? '' : ctx.adFreeNow()
+      ? row('ban', '広告なし', `<b>${esc(adFreeLeft())}</b><br><span class="sub">バナーと全画面広告を出していません</span>`)
+      : row('ban', '', '広告を24時間消す<br><span class="sub">短い広告を最後まで見ると、24時間バナーと全画面広告が出なくなります</span>', { attrs: 'data-act="ad-free"', chev: true });
     page.body.innerHTML = `
       <section class="section" id="storage"><h2>記録の保存場所</h2><div class="card storage-card">
         <div class="card-row">${icon('smartphone')}<b>${ctx.native ? 'この端末の中（アプリの中）だけ' : 'このブラウザの中だけ'}</b></div>
@@ -34,9 +40,10 @@ export function openSettings() {
         ${ctx.native ? `<div class="rows mt12">${sw('album', albumOn(), '撮った写真をスマホのアルバムにも保存する', 'カメラで撮った写真を Pictures/らーめん巡礼帖 にも保存します。アプリを消してもアルバムの写真は残ります')}</div>` : ''}</section>
       <section class="section"><h2>表示</h2><div class="rows">
         ${sw('unknown', state.filter.showUnknown !== false, '未判定の店を地図とリストに出す', '名前からジャンルが分からない店')}
+        ${sw('mapDark', mapDarkOn(), '地図を暗くする', 'オフのときは、端末がダークモードでも明るい地図です')}
         ${row('eye-off', '非表示にした店', `${hiddenList.length}店`, { attrs: 'data-act="hidden"', chev: true })}
       </div></section>
-      ${privacyRow ? `<section class="section"><h2>広告</h2><div class="rows">${privacyRow}</div></section>` : ''}
+      ${privacyRow || adFreeRow ? `<section class="section" id="ads-section"><h2>広告</h2><div class="rows">${adFreeRow}${privacyRow}</div></section>` : ''}
       <section class="section"><h2>このアプリについて</h2><div class="rows">
         ${row('info', '', 'データの出典（OpenStreetMap・地図）', { attrs: 'data-act="sources"', chev: true })}
         ${row('soup', '', 'ジャンルは「目安」です', { attrs: 'data-act="genre-note"', chev: true })}
@@ -48,7 +55,11 @@ export function openSettings() {
   page.body.addEventListener('click', async e => {
     const swb = e.target.closest('[data-switch]');
     if (swb) {
-      if (swb.dataset.switch === 'album') {
+      if (swb.dataset.switch === 'mapDark') {
+        const on = !mapDarkOn();
+        try { localStorage.setItem('rj.mapDark', on ? 'yes' : 'no'); } catch { /* 保存できない */ }
+        ctx.setMapDark(on);
+      } else if (swb.dataset.switch === 'album') {
         const on = !albumOn();
         try { localStorage.setItem('rj.saveToAlbum', on ? 'yes' : 'no'); } catch { /* 保存できない */ }
         toast(on ? '撮った写真をアルバムにも保存します' : 'アルバムには保存しません');
@@ -66,6 +77,7 @@ export function openSettings() {
     if (a === 'export') await busy(act, async () => { await exportData(); render(); });
     if (a === 'import') page.body.querySelector('[data-import]').click();
     if (a === 'privacy-options') ctx.native.showPrivacyOptions();
+    if (a === 'ad-free' && await ctx.offerAdFree()) render();
     if (a === 'privacy') openPrivacy();
     if (a === 'hidden') await openHiddenList();
     if (a === 'sources') openDialog({ title: 'データの出典', html: sourcesHtml(), buttons: [{ label: '閉じる', value: true, cls: 'btn-outline' }] });

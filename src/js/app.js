@@ -10,6 +10,8 @@ import { groupByMonth, groupByShop, calendarMonth, VIEW_MODES, VIEW_LABELS } fro
 import { state, saveFilter, loadShopData, loadPlaces, reloadUserData, checkRemoteShops } from './state.js';
 import { esc, icon, toast, genreChip, shopGenreChips, genreDot, genreBadge, starsHtml, openDialog, openSheet, closeTopDialog, setDialogListener, dialogOpen, photoUrl, releasePhotoUrls, dateShort } from './ui.js';
 import { createMap } from './map.js';
+import { omikujiChance, useOmikuji, rewardOmikuji, fallbackOmikuji, pickOmikuji, OMIKUJI_LUCK, SKINS, SKIN_BY_KEY } from './rewards.js';
+import { initRewards, watchReward, adFreeNow, offerAdFree, skinState, chooseSkin, offerSkin } from './reward-ui.js';
 import * as pages from './pages.js';
 
 const isNative = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
@@ -27,7 +29,7 @@ const ls = { get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch
 function topScreen() { return pages.topPageType() || currentTab; }
 function updateBanner() {
   if (!native) return;
-  native.setBannerWanted(bannerWanted({ screen: topScreen(), dialogOpen: dialogOpen(), native: true }));
+  native.setBannerWanted(bannerWanted({ screen: topScreen(), dialogOpen: dialogOpen(), native: true, adFree: adFreeNow() }));
 }
 setDialogListener(updateBanner);
 
@@ -89,7 +91,6 @@ export function showTab(tab) {
 // ---------- 絞り込み（地図とリストで共通） ----------
 const shopSource = () => (state.filter.showHidden ? state.allShops : state.shops);
 const filteredShops = () => filterShops(shopSource(), state.filter, state.summary.shopVisits);
-const unknownCount = () => filterShops(shopSource(), { ...state.filter, genres: ['unknown'] }, state.summary.shopVisits).length;
 // 件数の札・リストの見出しに出す「いまの絞り込み」の言葉
 function filterWords() {
   const f = state.filter, w = [];
@@ -107,24 +108,11 @@ function renderFilters() {
   document.querySelectorAll('[data-filter-badge]').forEach(b => { b.hidden = !n; b.textContent = n; });
   const words = filterWords();
   $('[data-count-pill]').innerHTML = `${icon('store')}<b>${count.toLocaleString()}</b><span>店</span>${words ? `<span class="cp-w">・${esc(words)}</span>` : ''}`;
-  // ジャンルで絞ったときだけ：未判定の店を一緒に出す／出さないの札（「未判定」チップと同じ状態）
-  let hint = '';
-  const others = genres.filter(g => g !== 'unknown');
-  if (others.length) {
-    hint = genres.includes('unknown')
-      ? '<button type="button" class="hint-pill" data-toggle-unknown aria-pressed="true">ジャンル未判定の店も表示中です。<u>表示しない</u></button>'
-      : `<button type="button" class="hint-pill" data-toggle-unknown aria-pressed="false">ジャンル未判定の店も ${unknownCount().toLocaleString()} 店あります（自分で付けられます）。<u>一緒に表示する</u></button>`;
-  }
-  document.querySelectorAll('[data-hint]').forEach(el => { el.innerHTML = hint; });
 }
 function setGenreChip(key) {
   const set = new Set(state.filter.genres);
   if (!key) set.clear(); else if (set.has(key)) set.delete(key); else set.add(key);
   state.filter.genres = GENRES.map(x => x.key).filter(k => set.has(k));
-}
-function toggleUnknown() {
-  const on = state.filter.genres.includes('unknown');
-  state.filter.genres = GENRES.map(x => x.key).filter(k => (k === 'unknown' ? !on : state.filter.genres.includes(k)));
 }
 function applyFilter() { saveFilter(); refreshShops(); }
 
@@ -390,7 +378,8 @@ function renderZukan() {
   const pct = next ? Math.round((s.total - prevMin) / (next.min - prevMin) * 100) : 100;
   const idx = rank ? RANKS.indexOf(rank) : -1;
   const badges = badgesFor(s);
-  const rankHtml = `<section class="rank-card" aria-label="番付"><div class="row"><div><div class="lbl">いまの番付</div><div class="rank">${rank ? esc(rank.name) : '番付外'}</div></div>
+  const skin = SKIN_BY_KEY[skinState().selected] || SKINS[0];
+  const rankHtml = `<section class="rank-card skin-${skin.key}" aria-label="番付">${skin.title ? `<div class="skin-title">${icon('sparkles', 's18')}${esc(skin.title)}</div>` : ''}<div class="row"><div><div class="lbl">いまの番付</div><div class="rank">${rank ? esc(rank.name) : '番付外'}</div></div>
       <div class="cups">これまで<br><b>${s.total}</b> 杯・<b>${s.shopCount}</b> 店</div></div>
     <div class="bar" aria-hidden="true"><span style="width:${pct}%"></span></div>
     <div class="next">${next ? `次の「${esc(next.name)}」まで あと ${toNext} 杯` : '最高位です。おめでとうございます！'}</div>
@@ -416,7 +405,10 @@ function renderZukan() {
     ${top.length ? `<ul class="pref-top">${top.map(([code, n]) => `<li><span>${esc(prefFullName(Number(code)))}</span><span><b>${n}</b>店（${s.prefCups[code] || 0}杯）</span></li>`).join('')}</ul>` : '<p class="sub">記録したお店の場所で数えます</p>'}</div></section>`;
   const badgeHtml = `<section id="z-badge" aria-label="バッジ"><div class="sec-head"><h2>バッジ</h2><span class="note">${badges.filter(b => b.earned).length}/${badges.length}</span></div>
     <ul class="badge-grid">${badges.map(b => `<li class="badge${b.earned ? ' earned' : ''}"><span class="b-ic">${icon(b.icon)}</span><span class="b-name">${esc(b.label)}</span><span class="b-left">${b.earned ? '取った！' : esc(b.left)}</span></li>`).join('')}</ul></section>`;
-  $('#zukan').innerHTML = rankHtml + statsHtml + genreHtml + prefHtml + badgeHtml;
+  // きせかえ（広告を見て1つずつ開ける。基本の機能は縛らない）
+  const skinBtn = `<div class="skin-row"><button type="button" class="btn btn-text" data-action="skins">${icon('palette')}きせかえ・称号</button></div>`;
+  $('#zukan').className = `wrap skin-${skin.key}`;
+  $('#zukan').innerHTML = rankHtml + skinBtn + statsHtml + genreHtml + prefHtml + badgeHtml;
 }
 // ジャンルのシート：ひとこと・自分の記録・このジャンルの店を地図で探す
 async function openGenreSheet(key) {
@@ -439,7 +431,6 @@ async function onClick(e) {
   if (e.target.closest('[data-open-filter]')) return openFilterSheet();
   const chip = e.target.closest('[data-chips] [data-genre]');
   if (chip) { setGenreChip(chip.dataset.genre); return applyFilter(); }
-  if (e.target.closest('[data-toggle-unknown]')) { toggleUnknown(); return applyFilter(); }
   const sug = e.target.closest('[data-suggest]');
   if (sug) return pickSuggest(Number(sug.dataset.suggest));
   const ext = e.target.closest('a[data-external]');
@@ -462,6 +453,9 @@ async function onClick(e) {
     case 'shop-detail': return pages.openShop(id);
     case 'record-shop': return pages.openRecordEdit({ shopId: id });
     case 'new-record': return pages.openShopPick({});
+    case 'omikuji': return openOmikuji();
+    case 'ad-free': return offerAdFree();
+    case 'skins': return openSkinSheet();
     case 'route': return openRoute(state.shopById.get(id));
     case 'record-detail': return pages.openRecordDetail(id);
     case 'add-shop': $('#map-suggest').hidden = true; return pages.openShopAdd({});
@@ -484,6 +478,57 @@ export function openExternal(url) {
 export function openRoute(shop) {
   if (!shop) return;
   openExternal(`https://www.google.com/maps/dir/?api=1&destination=${shop.lat},${shop.lon}`);
+}
+
+// ---------- ラーメンおみくじ（今日の一杯） ----------
+// 近くのまだ行っていない店から1軒。1日1回は無料、引き直しは広告を見て1回（rewards.js）
+const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const readOmikuji = () => { try { return JSON.parse(localStorage.getItem('rj.omikuji')); } catch { return null; } };
+const writeOmikuji = v => { try { localStorage.setItem('rj.omikuji', JSON.stringify(v)); } catch { /* 保存できない */ } };
+let lastOmikujiId = null;
+async function openOmikuji() {
+  const day = todayKey();
+  let st = readOmikuji(), note = '';
+  if (omikujiChance(st, day) === 'none') {
+    const r = await watchReward({ title: 'おみくじを引き直す', gift: '「今日の一杯」をもう1回引けます。', ok: '広告を見て引き直す' });
+    if (r === 'cancel' || r === 'dismissed') return;
+    if (r === 'unavailable') {
+      const fb = fallbackOmikuji(st, day);
+      if (!fb) { toast('今は広告を用意できません。また明日引いてください'); return; }
+      note = '今は広告を用意できないので、今日は1回だけ無料で引き直しました。';
+      st = fb;
+    } else st = rewardOmikuji(st, day);
+    writeOmikuji(st);
+  }
+  const shop = pickOmikuji(state.shops, { genres: state.filter.genres, visits: state.summary.shopVisits, distance: s => distanceKm(origin(), s), exclude: lastOmikujiId });
+  if (!shop) { toast('近くに、まだ行っていない店が見つかりませんでした'); return; }
+  writeOmikuji(useOmikuji(st, day));
+  lastOmikujiId = shop.id;
+  const luck = OMIKUJI_LUCK[Math.floor(Math.random() * OMIKUJI_LUCK.length)];
+  if (currentTab !== 'map') showTab('map');
+  if (mapView) mapView.flyTo(shop, Math.max(15, mapView.map.getZoom()));
+  openShopCard(shop.id);
+  toast(`${note}おみくじ ${luck}：今日の一杯は「${shop.name}」`, note ? 6000 : 5000);
+}
+
+// ---------- 図鑑のきせかえ ----------
+async function openSkinSheet() {
+  const st = skinState();
+  const v = await openSheet({
+    title: 'きせかえ・称号',
+    html: `<p class="sub mb12">番付のカードと図鑑の色が変わり、特別な称号が付きます。広告を見て1つずつ開けられます（記録や図鑑の機能は、きせかえが無くても全部使えます）。</p>
+      <div class="skin-list">${SKINS.map(k => {
+        const open = k.key === 'default' || st.unlocked.includes(k.key);
+        return `<button type="button" class="skin-item skin-${k.key}" data-value="${k.key}" aria-pressed="${st.selected === k.key}"><span class="swatch" aria-hidden="true"></span>
+          <span class="txt"><b>${esc(k.label)}</b>${k.title ? `<small>称号「${esc(k.title)}」</small>` : '<small>はじめの色</small>'}</span>
+          <span class="state">${st.selected === k.key ? `${icon('check', 's18')}使用中` : open ? '使う' : `${icon('gift', 's18')}広告を見て開ける`}</span></button>`;
+      }).join('')}</div>`,
+  });
+  if (!v) return;
+  const skin = SKIN_BY_KEY[v];
+  if (!skin) return;
+  if (skin.key === 'default' || st.unlocked.includes(skin.key)) chooseSkin(skin.key);
+  else await offerSkin(skin);
 }
 
 // 戻る：ダイアログ・シート → 候補 → 重ねたページ → 店カード → 地図タブ の順に1つ閉じる。閉じるものが無ければ false
@@ -511,7 +556,8 @@ function setupWebBack() {
 
 // ---------- 起動 ----------
 async function start() {
-  pages.init({ native, isNative, refreshShops, showTab, updateBanner, currentScreen: topScreen, openExternal, openRoute, locate, currentPos: origin, shopCardHtml, shopRowHtml, openLine });
+  initRewards({ native, updateBanner, onSkinChange: () => { if (currentTab === 'zukan') renderZukan(); } });
+  pages.init({ adFreeNow, offerAdFree, setMapDark: dark => { if (mapView) mapView.setDark(dark); }, native, isNative, refreshShops, showTab, updateBanner, currentScreen: topScreen, openExternal, openRoute, locate, currentPos: origin, shopCardHtml, shopRowHtml, openLine });
   document.addEventListener('click', onClick);
   $('#menu-btn').addEventListener('click', () => pages.openSettings());
   $('#locate-btn').addEventListener('click', () => { setLocationChoice('yes'); locate(); });

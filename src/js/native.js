@@ -115,6 +115,7 @@ const ads = { init: null, ready: false, want: false, shown: false, created: fals
 function applySpace() {
   const h = ads.shown && ads.height ? ads.height + GAP : 0;
   document.documentElement.style.setProperty('--ad-top', `${h}px`);
+  document.documentElement.classList.toggle('banner-on', h > 0); // バナーの近くの「広告を24時間消す」を出す
 }
 // バナーの位置：上の帯（--header-h）のすぐ下。ステータスバーの高さはプラグインが足す
 const headerHeight = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h')) || 56;
@@ -175,6 +176,32 @@ export function initAds({ beforeConsentForm = () => Promise.resolve() } = {}) {
   })().catch(e => { console.warn('広告を準備できませんでした：', e && e.message); return false; });
   return ads.init;
 }
+// ---------- リワード広告（見たらごほうび） ----------
+// 利用者が「広告を見る」を選んだときだけ呼ぶ。読み込んでから出す（先に読み込んでおかない。見るかどうかは利用者が決めるため）。
+// 戻り値：'rewarded'（最後まで見た＝onRewarded が届いた）／'dismissed'（途中で閉じた）／'unavailable'（通信なし・在庫なし・同意なしなど）
+// ごほうびは 'rewarded' のときだけ渡す（AdMob のポリシー）
+export async function showRewarded() {
+  if (!(await withTimeout(initAds(), 8000).catch(() => false))) return 'unavailable';
+  try { await withTimeout(AdMob.prepareRewardVideoAd({ adId: ADS.rewarded, isTesting: IS_TEST_ADS }), 15000); }
+  catch (e) { console.warn('リワード広告を読み込めませんでした：', e && e.message); return 'unavailable'; }
+  return new Promise(resolve => {
+    let rewarded = false, finished = false;
+    const handles = [];
+    const finish = v => { if (finished) return; finished = true; handles.forEach(h => h.then(x => x.remove()).catch(() => {})); resolve(v); };
+    handles.push(AdMob.addListener('onRewardedVideoAdReward', () => { rewarded = true; }));
+    handles.push(AdMob.addListener('onRewardedVideoAdDismissed', () => finish(rewarded ? 'rewarded' : 'dismissed')));
+    handles.push(AdMob.addListener('onRewardedVideoAdFailedToShow', () => finish('unavailable')));
+    Promise.all(handles)
+      .then(() => AdMob.showRewardVideoAd())
+      .then(item => { if (item && item.type !== undefined) rewarded = true; ads.counts.rewarded = (ads.counts.rewarded || 0) + 1; })
+      .catch(e => {
+        // ごほうびの前に閉じたとき、プラグインは表示の呼び出しを「キャンセル」として失敗させる
+        if (e && (e.code === 'REWARDED_AD_CANCELLED' || /dismissed/i.test(String(e.message)))) { finish(rewarded ? 'rewarded' : 'dismissed'); return; }
+        console.warn('リワード広告を出せませんでした：', e && e.message); finish('unavailable');
+      });
+  });
+}
+
 // 確認用（エミュレーターでの確認で使う）
 export const adDebug = () => ({ mode: adsMode, ready: ads.ready, bannerShown: ads.shown, bannerHeight: ads.height, ...ads.counts });
 

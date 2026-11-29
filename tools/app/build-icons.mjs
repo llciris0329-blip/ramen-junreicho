@@ -10,6 +10,7 @@ export const ICONS = [
   'image', 'camera', 'images', 'navigation', 'map-pin', 'clock', 'globe', 'store', 'calendar', 'calendar-days', 'smartphone', 'star',
   'medal', 'layout-grid', 'rows-3', 'flame', 'repeat', 'chevron-right', 'chevron-down', 'chevron-left', 'bookmark', 'trash-2', 'pencil', 'info',
   'eye-off', 'circle-help', 'mail', 'shield-check', 'download', 'upload', 'megaphone', 'tag', 'japanese-yen', 'utensils', 'circle-check',
+  'sparkles', 'gift', 'palette', 'ban',
 ];
 const dir = path.join(ROOT, 'node_modules/lucide-static/icons');
 const symbols = ICONS.map(name => {

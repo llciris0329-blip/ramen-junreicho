@@ -20,6 +20,7 @@ import { readExifDateTime } from '../src/js/exif.js';
 import { groupByMonth, groupByShop, calendarMonth, VIEW_MODES } from '../src/js/recordviews.js';
 import { TOPPINGS, sanitizePrice } from '../src/js/toppings.js';
 import { distanceKm, formatDistance } from '../src/js/geo.js';
+import * as rw from '../src/js/rewards.js';
 
 let passed = 0, failed = 0;
 async function test(name, fn) {
@@ -225,17 +226,21 @@ await test('TEST_ADS は Google 公式のテストID', () => {
   assert.equal(TEST_ADS.appId, 'ca-app-pub-3940256099942544~3347511713');
   assert.equal(TEST_ADS.banner, 'ca-app-pub-3940256099942544/9214589741');
   assert.equal(TEST_ADS.interstitial, 'ca-app-pub-3940256099942544/1033173712');
+  assert.equal(TEST_ADS.rewarded, 'ca-app-pub-3940256099942544/5224354917', 'Google のテスト用リワードID');
   assert.equal(adsFor('test'), TEST_ADS);
   assert.equal(adsFor('anything'), TEST_ADS, '分からなければテスト用');
   assert.equal(adsFor('production'), PRODUCTION_ADS);
   assert.ok(isTestAds(TEST_ADS) && !isTestAds(PRODUCTION_ADS));
 });
 await test('PRODUCTION_ADS の TODO を検出する（リリースを止める仕組み）', () => {
-  const todo = { appId: 'TODO_APP_ID', banner: 'TODO_BANNER', interstitial: 'TODO_INTERSTITIAL', publisherId: 'pub-3267026111299066' };
-  assert.equal(findAdsProblems(todo, TEST_ADS).length, 3);
+  const todo = { appId: 'TODO_APP_ID', banner: 'TODO_BANNER', interstitial: 'TODO_INTERSTITIAL', rewarded: '', publisherId: 'pub-3267026111299066' };
+  assert.equal(findAdsProblems(todo, TEST_ADS).length, 4);
+  assert.ok(findAdsProblems({ ...PRODUCTION_ADS, rewarded: '' }, TEST_ADS).some(p => p.startsWith('rewarded')), 'リワードの本番IDが空ならリリース版を作らない');
+  assert.ok(findAdsProblems({ ...PRODUCTION_ADS, rewarded: TEST_ADS.rewarded }, TEST_ADS).length > 0);
+  assert.ok(findAdsProblems({ ...PRODUCTION_ADS, rewarded: PRODUCTION_ADS.banner }, TEST_ADS).length > 0, '同じユニットIDの使い回しは止める');
   assert.ok(findAdsProblems({ ...PRODUCTION_ADS, banner: TEST_ADS.banner }, TEST_ADS).length > 0, 'テストIDが混ざっていたら止める');
   assert.ok(findAdsProblems({ ...PRODUCTION_ADS, appId: 'ca-app-pub-1111111111111111~1234567890' }, TEST_ADS).length > 0, '別のパブリッシャーなら止める');
-  const ok = { appId: 'ca-app-pub-3267026111299066~1234567890', banner: 'ca-app-pub-3267026111299066/1234567890', interstitial: 'ca-app-pub-3267026111299066/2234567890', publisherId: 'pub-3267026111299066' };
+  const ok = { appId: 'ca-app-pub-3267026111299066~1234567890', banner: 'ca-app-pub-3267026111299066/1234567890', interstitial: 'ca-app-pub-3267026111299066/2234567890', rewarded: 'ca-app-pub-3267026111299066/3234567890', publisherId: 'pub-3267026111299066' };
   assert.deepEqual(findAdsProblems(ok, TEST_ADS), []);
   const now = findAdsProblems(PRODUCTION_ADS, TEST_ADS);
   console.log(`    いまの PRODUCTION_ADS：${now.length ? `仮の値あり（リリース版は作れません：${now.join('、')}）` : '本番のID（リリース版を作れます）'}`);
@@ -244,6 +249,7 @@ await test('android/app/build.gradle に TODO でリリースを止める確認�
   const g = fs.readFileSync(path.join(ROOT, 'android/app/build.gradle'), 'utf8');
   assert.match(g, /checkProductionAds/);
   assert.match(g, /preReleaseBuild/);
+  assert.match(g, /rewarded: \/ca-app-pub-\$\{publisher\}/, 'リワードの本番IDも確かめる');
 });
 
 // ---------- データの形 ----------
@@ -424,6 +430,81 @@ await test('1.0.5：データの置き場所の URL・Web の戻る・._ ファ�
   assert.match(read('.gitignore'), /^\._\*$/m);
   assert.match(read('tools/app/build-web.mjs'), /removeDotUnderscore\(src\)/);
   assert.ok(!/esc\(text\)/.test(read('src/js/pages/shop.js')), '読めない営業時間の原文は出さない');
+});
+await test('1.0.6：地図は基本明るい（設定でオンのときだけ dark）・未判定の案内をやめた', () => {
+  const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  const map = read('src/js/map.js');
+  assert.ok(!/prefers-color-scheme/.test(map), '地図は端末の明暗で選ばない');
+  assert.match(map, /localStorage\.getItem\('rj\.mapDark'\) === 'yes'/, '初期はオフ（明示的に yes のときだけ暗い）');
+  assert.match(read('src/js/pages/settings.js'), /sw\('mapDark', mapDarkOn\(\), '地図を暗くする'/);
+  const css = read('src/css/style.css');
+  assert.match(css, /html\.map-dark \.map-credit/, '出典の帯は地図の明暗に合わせる');
+  assert.ok(!/prefers-color-scheme: dark\) \{ \.map-credit/.test(css));
+  for (const f of ['src/js/app.js', 'src/index.html']) assert.ok(!/data-hint|data-toggle-unknown|未判定の店も/.test(read(f)), f);
+});
+await test('リワード：24時間広告なし（最後まで見たときだけ・延長は足し算しない）', () => {
+  const now = Date.UTC(2026, 10, 30, 3, 0);
+  const until = rw.grantAdFree(now);
+  assert.equal(until - now, 24 * 3600 * 1000);
+  assert.ok(rw.isAdFree(until, now + 23 * 3600 * 1000));
+  assert.ok(!rw.isAdFree(until, until), 'ちょうど24時間で終わる');
+  assert.ok(!rw.isAdFree(now + 48 * 3600 * 1000, now), '24時間より長い期限（書き換えなど）は認めない');
+  assert.ok(!rw.isAdFree(NaN, now) && !rw.isAdFree(0, now));
+  assert.equal(rw.adFreeLeftText(until, now + 45 * 60 * 1000), '残り 23時間15分');
+  assert.equal(rw.adFreeLeftText(until, until - 60000), '残り 1分');
+  assert.equal(bannerWanted({ screen: 'list', adFree: true }), false, '広告なしの間はバナーを出さない');
+  assert.equal(bannerWanted({ screen: 'list', adFree: false }), true);
+  const rec = fs.readFileSync(path.join(ROOT, 'src/js/pages/record.js'), 'utf8');
+  assert.match(rec, /if \(ctx\.adFreeNow\(\)\) return;/, '広告なしの間は全画面広告も出さない');
+});
+await test('リワード：おみくじは1日1回無料・引き直しは広告1回・用意できないときは1日1回だけ無料', () => {
+  const d = '2026-11-30';
+  let st = null;
+  assert.equal(rw.omikujiChance(st, d), 'free');
+  st = rw.useOmikuji(st, d);
+  assert.equal(rw.omikujiChance(st, d), 'none', '2回目は広告を見てから');
+  assert.equal(rw.useOmikuji(st, d), null);
+  st = rw.rewardOmikuji(st, d);
+  assert.equal(rw.omikujiChance(st, d), 'credit');
+  st = rw.useOmikuji(st, d);
+  assert.equal(rw.omikujiChance(st, d), 'none', '広告1回で引き直し1回');
+  const fb = rw.fallbackOmikuji(st, d);
+  assert.equal(rw.omikujiChance(fb, d), 'credit', '広告を用意できないときは無料で1回');
+  assert.equal(rw.fallbackOmikuji(rw.useOmikuji(fb, d), d), null, '無料の引き直しは1日1回だけ');
+  assert.equal(rw.omikujiChance(st, '2026-12-01'), 'free', '日が変われば無料に戻る');
+});
+await test('リワード：おみくじの店（まだ行っていない・非表示と名前なしを除く・ジャンルの絞り込みを守る・近い店から）', () => {
+  const shop = (id, km, extra = {}) => ({ id, km, genre: 'shoyu', genres: ['shoyu'], ...extra });
+  const shops = [shop('a', 0.5), shop('b', 1, { genre: 'miso', genres: ['miso'] }), shop('c', 0.2, { hidden: true }), shop('d', 0.3, { noname: true }), shop('e', 0.4), shop('far', 50)];
+  const pick = (opt = {}) => rw.pickOmikuji(shops, { distance: s => s.km, rand: () => 0, ...opt });
+  for (let i = 0; i < 20; i++) { const p = rw.pickOmikuji(shops, { distance: s => s.km, visits: { e: 1 } }); assert.ok(!['c', 'd', 'e'].includes(p.id), p.id); }
+  assert.equal(pick({ genres: ['miso'] }).id, 'b', 'ジャンルの絞り込みを守る');
+  assert.equal(pick({ visits: { a: 1, b: 1, e: 1, far: 1 } }), null, '候補が無ければ null');
+  assert.equal(pick({ exclude: 'e' }).id, 'a', '引き直しでは前の店を避ける');
+  assert.equal(pick().id, 'e', '近い順');
+});
+await test('リワード：きせかえは5〜8種類・広告で1つずつ開ける・書き換えた状態は認めない', () => {
+  const extra = rw.SKINS.filter(s => s.key !== 'default');
+  assert.ok(extra.length >= 5 && extra.length <= 8, `${extra.length}種類`);
+  assert.ok(extra.every(s => s.title && s.label));
+  let st = rw.normalizeSkins(null);
+  assert.deepEqual(st, { unlocked: [], selected: 'default' });
+  assert.deepEqual(rw.selectSkin(st, 'kin'), st, '開けていないものは選べない');
+  st = rw.unlockSkin(st, 'kin');
+  assert.deepEqual(st, { unlocked: ['kin'], selected: 'kin' });
+  assert.equal(rw.selectSkin(st, 'default').selected, 'default');
+  assert.deepEqual(rw.normalizeSkins({ unlocked: ['kin', 'zzz', 'kin'], selected: 'ai' }), { unlocked: ['kin'], selected: 'default' });
+  const css = fs.readFileSync(path.join(ROOT, 'src/css/style.css'), 'utf8');
+  for (const s of extra) assert.match(css, new RegExp(`\\.rank-card\\.skin-${s.key}`), s.key);
+});
+await test('リワード：ごほうびは最後まで見たとき（onRewarded）だけ・用意できないときの知らせ', () => {
+  const n = fs.readFileSync(path.join(ROOT, 'src/js/native.js'), 'utf8');
+  assert.match(n, /'onRewardedVideoAdReward', \(\) => \{ rewarded = true; \}/);
+  assert.match(n, /finish\(rewarded \? 'rewarded' : 'dismissed'\)/);
+  const ui = fs.readFileSync(path.join(ROOT, 'src/js/reward-ui.js'), 'utf8');
+  assert.match(ui, /confirmDialog\(/, '見る前に何がもらえるかを見せて、見るかを選んでもらう');
+  assert.match(ui, /if \(r !== 'rewarded'\) return false;/);
+  assert.match(ui + fs.readFileSync(path.join(ROOT, 'src/js/app.js'), 'utf8'), /今は広告を用意できません/);
 });
 await test('写真の撮影日時（EXIF）を読む', () => {
   // 最小の JPEG：SOI + APP1(Exif, TIFF II, IFD0 に ExifIFD へのポインタ、ExifIFD に DateTimeOriginal)

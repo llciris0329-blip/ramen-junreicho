@@ -4,8 +4,10 @@
 export const BANNER_SCREENS = new Set(['list', 'records', 'zukan', 'shop']);
 
 // いま上部バナーを出してよいか。ダイアログ（確認など）が開いている間は、ボタンに重ならないよう隠す
-export function bannerWanted({ screen, dialogOpen = false, native = true }) {
+// adFree：リワード広告を見て「24時間広告なし」の間（rewards.js）
+export function bannerWanted({ screen, dialogOpen = false, native = true, adFree = false }) {
   if (!native) return false; // Web 版では広告を出さない
+  if (adFree) return false;
   if (dialogOpen) return false;
   return BANNER_SCREENS.has(screen);
 }

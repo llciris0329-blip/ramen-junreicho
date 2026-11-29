@@ -324,6 +324,7 @@ export function preloadInterstitialIfDue() {
 }
 function afterNewRecord() {
   if (!ctx.native) return; // Web 版では広告を出さない
+  if (ctx.adFreeNow()) return; // リワード広告を見た「24時間広告なし」の間は出さない（回数も数えない）
   const { show, state: next } = onRecordSaved(loadAdState(), Date.now());
   saveAdState(next);
   // 次の保存で出すかもしれないときは、今のうちに広告を読み込んでおく

@@ -27,6 +27,7 @@ tasks.register('checkProductionAds') {
             appId: /ca-app-pub-${publisher}~\d{10}/,
             banner: /ca-app-pub-${publisher}\/\d{10}/,
             interstitial: /ca-app-pub-${publisher}\/\d{10}/,
+            rewarded: /ca-app-pub-${publisher}\/\d{10}/,
             publisherId: /pub-${publisher}/,
         ]
         def problems = []
@@ -49,8 +50,8 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // 版の番号：Play に上げるたびに versionCode を1つ上げる
-        versionCode 6
-        versionName "1.0.5"
+        versionCode 7
+        versionName "1.0.6"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

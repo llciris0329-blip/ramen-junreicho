@@ -7,9 +7,11 @@ import { GENRES } from './genres.js';
 
 export const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 export const STYLE_URL_DARK = 'https://tiles.openfreemap.org/styles/dark';
-// 端末の明るさの設定で選ぶ。アプリを開いたまま設定を変えたときも切り替える（出典はどちらも同じ。index.html の .map-credit）
-const darkQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
-const isDark = () => !!(darkQuery && darkQuery.matches);
+// 地図は端末がダークモードでも明るい地図が基本。設定の「地図を暗くする」がオンのときだけ dark スタイル（1.0.6 オーナーの実機確認から）。
+// 出典はどちらも同じ（index.html の .map-credit。色は地図の明暗に合わせる）
+export const mapDarkOn = () => { try { return localStorage.getItem('rj.mapDark') === 'yes'; } catch { return false; } };
+const styleFor = dark => (dark ? STYLE_URL_DARK : STYLE_URL);
+const markDark = dark => document.documentElement.classList.toggle('map-dark', dark);
 const FONT = ['Noto Sans Bold']; // liberty スタイルの文字（クラスタの数字に使う。太字）
 
 // ジャンル → 色 の式
@@ -48,7 +50,7 @@ function pinImage(color) {
 
 export function createMap(container, { center, zoom = 14, onShopClick, onError }) {
   const map = new maplibregl.Map({
-    container, style: isDark() ? STYLE_URL_DARK : STYLE_URL, center: [center.lon, center.lat], zoom,
+    container, style: styleFor(mapDarkOn()), center: [center.lon, center.lat], zoom,
     attributionControl: false, // 出典は画面の右下（index.html の .map-credit）にまとめて出す
     pitchWithRotate: false, dragRotate: false, maxZoom: 18, minZoom: 4,
   });
@@ -131,16 +133,17 @@ export function createMap(container, { center, zoom = 14, onShopClick, onError }
     map.on('render', watch);
   });
 
-  // 端末の明るさの設定が変わったら、地図のスタイルも切り替える（店の層は style.load で足し直す）
-  let styleUrl = isDark() ? STYLE_URL_DARK : STYLE_URL;
-  const onScheme = () => {
-    const next = isDark() ? STYLE_URL_DARK : STYLE_URL;
+  // 「地図を暗くする」の切り替え（店の層は style.load で足し直す）
+  let styleUrl = styleFor(mapDarkOn());
+  markDark(mapDarkOn());
+  const setDark = dark => {
+    markDark(dark);
+    const next = styleFor(dark);
     if (next === styleUrl) return;
     styleUrl = next;
     loaded = false;
     map.setStyle(next, { diff: false });
   };
-  if (darkQuery) darkQuery.addEventListener('change', onScheme);
 
   map.on('click', 'clusters', async e => {
     const f = e.features[0];
@@ -179,6 +182,7 @@ export function createMap(container, { center, zoom = 14, onShopClick, onError }
     center() { const c = map.getCenter(); return { lat: c.lat, lon: c.lng }; },
     resize() { map.resize(); },
     styleUrl: () => styleUrl,
+    setDark,
     perf,
   };
 }
