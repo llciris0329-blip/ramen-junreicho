@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- ダークモードの色（src/css/style.css のダークと同じ）。のれんの紺・スープの橙はそのまま -->
-    <color name="noren">#1F3A5F</color>
+    <!-- ダークモードの色（src/css/style.css のダークと同じ）：暗い朱・スープの橙・暗い茶の背景 -->
+    <color name="noren">#6E211B</color>
     <color name="soup">#E8862A</color>
-    <color name="paper">#14181F</color>
+    <color name="paper">#1A1412</color>
 </resources>

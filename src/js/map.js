@@ -5,7 +5,7 @@ import * as maplibregl from '../vendor/maplibre/maplibre-gl.mjs';
 import { GENRES } from './genres.js';
 
 export const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
-const FONT = ['Noto Sans Regular']; // liberty スタイルの文字（クラスタの数字に使う）
+const FONT = ['Noto Sans Bold']; // liberty スタイルの文字（クラスタの数字に使う。太字）
 
 // ジャンル → 色 の式
 const colorExpr = ['match', ['get', 'g'], ...GENRES.flatMap(g => [g.key, g.color]), '#9E9E9E'];
@@ -48,18 +48,22 @@ export function createMap(container, { center, zoom = 14, onShopClick, onError }
     const clusterOpts = { cluster: true, clusterMaxZoom: 13, clusterRadius: 48 };
     map.addSource('shops', { type: 'geojson', data: pending || emptyFc(), ...clusterOpts });
     map.addSource('shop-labels', { type: 'geojson', data: pending || emptyFc(), ...clusterOpts });
+    // 行った印（✓）：行った店だけの小さな元（まとめない）。数字の元と分けて文字の形を待たない。店の丸がまとまらなくなる拡大（14以上）でだけ出す
+    map.addSource('shop-marks', { type: 'geojson', data: visitedOnly(pending || emptyFc()) });
     map.addSource('me', { type: 'geojson', data: emptyFc() });
     map.addLayer({
       id: 'clusters', type: 'circle', source: 'shops', filter: ['has', 'point_count'],
       paint: {
-        'circle-color': '#1F3A5F', 'circle-opacity': 0.88, 'circle-stroke-color': '#fff', 'circle-stroke-width': 2,
+        // こげ茶（担々麺の赤と見分けられるように）
+        'circle-color': '#5A2A22', 'circle-opacity': 0.9, 'circle-stroke-color': '#fff', 'circle-stroke-width': 2,
         'circle-radius': ['step', ['get', 'point_count'], 16, 20, 20, 100, 26, 500, 32],
       },
     });
     map.addLayer({
       id: 'cluster-count', type: 'symbol', source: 'shop-labels', filter: ['has', 'point_count'],
-      layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-font': FONT, 'text-size': 14, 'text-allow-overlap': true },
-      paint: { 'text-color': '#fff' },
+      layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-font': FONT, 'text-size': 15, 'text-allow-overlap': true, 'text-ignore-placement': true },
+      // 現在地の青い点が重なっても読めるよう、こげ茶の縁取りを付ける
+      paint: { 'text-color': '#fff', 'text-halo-color': '#5A2A22', 'text-halo-width': 2 },
     });
     map.addLayer({
       id: 'shop-points', type: 'circle', source: 'shops', filter: ['!', ['has', 'point_count']],
@@ -67,15 +71,16 @@ export function createMap(container, { center, zoom = 14, onShopClick, onError }
         'circle-color': colorExpr, 'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 6, 16, 11],
         'circle-stroke-color': ['case', ['==', ['get', 'g'], 'unknown'], '#555', '#fff'], 'circle-stroke-width': 2,
       },
-    });
+    }, 'cluster-count'); // 重なる順（下から）：クラスタの円 → 店の丸 → 現在地 → クラスタの数字 → 行った印
     map.addLayer({
-      id: 'shop-visited', type: 'symbol', source: 'shop-labels', filter: ['all', ['!', ['has', 'point_count']], ['==', ['get', 'v'], 1]],
+      id: 'shop-visited', type: 'symbol', source: 'shop-marks', minzoom: clusterOpts.clusterMaxZoom + 1,
       layout: { 'icon-image': 'visited-check', 'icon-size': ['interpolate', ['linear'], ['zoom'], 10, 0.6, 16, 0.9], 'icon-offset': [12, -12], 'icon-allow-overlap': true },
     });
+    // 現在地の点は、店の丸・クラスタの円より上、クラスタの数字・行った印より下に描く（数字が隠れないように）
     map.addLayer({
       id: 'me', type: 'circle', source: 'me',
-      paint: { 'circle-color': '#2F80ED', 'circle-radius': 8, 'circle-stroke-color': '#fff', 'circle-stroke-width': 3 },
-    });
+      paint: { 'circle-color': '#2F80ED', 'circle-radius': 7, 'circle-stroke-color': '#fff', 'circle-stroke-width': 2.5 },
+    }, 'cluster-count');
     loaded = true;
     // 店の丸が初めて画面に描かれた時刻を覚える（起動の速さの確認用）
     const watch = () => {
@@ -103,7 +108,7 @@ export function createMap(container, { center, zoom = 14, onShopClick, onError }
     setShops(shops) {
       if (shops.length && !perf.shopsSetAt) perf.shopsSetAt = performance.now();
       const fc = { type: 'FeatureCollection', features: shops.map(s => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lon, s.lat] }, properties: { id: s.id, g: s.genre, v: s.visits > 0 ? 1 : 0 } })) };
-      if (loaded) { map.getSource('shops').setData(fc); map.getSource('shop-labels').setData(fc); } else pending = fc;
+      if (loaded) { map.getSource('shops').setData(fc); map.getSource('shop-labels').setData(fc); map.getSource('shop-marks').setData(visitedOnly(fc)); } else pending = fc;
     },
     setMe(pos) {
       const fc = pos ? { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [pos.lon, pos.lat] }, properties: {} }] } : emptyFc();
@@ -125,4 +130,5 @@ function useJapaneseLabels(map) {
     }
   }
 }
+const visitedOnly = fc => ({ type: 'FeatureCollection', features: fc.features.filter(f => f.properties.v === 1) });
 const emptyFc = () => ({ type: 'FeatureCollection', features: [] });

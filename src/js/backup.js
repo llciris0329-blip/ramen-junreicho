@@ -1,9 +1,11 @@
 // 記録の書き出し・読み込み（JSON）。写真は data URL（base64）にして1つのファイルに入れる。
 // 形のチェックはここで行う（tools/test.mjs で確かめる）。
 import { GENRE_BY_KEY } from './genres.js';
+import { normalizeGenres, normalizeSoup } from './shopdata.js';
 
 export const BACKUP_APP = 'ramen-junreicho';
-export const BACKUP_VERSION = 1;
+// 版 2（1.0.1）：ジャンルの付け直しが複数（配列）に。家系のスープの作り方・非表示にした店を追加。版 1 のファイルも読める
+export const BACKUP_VERSION = 2;
 const LEVELS = ['', 'low', 'mid', 'high'];
 const MAX_PHOTOS = 3;
 
@@ -44,10 +46,10 @@ export function sanitizeShop(s) {
 export const isPhotoDataUrl = p => typeof p === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(p);
 
 // 書き出し：写真（Blob）は photoToDataUrl で文字にする
-export async function makeBackup({ records, myShops, genreFixes }, photoToDataUrl, now = new Date()) {
+export async function makeBackup({ records, myShops, genreFixes, soupStyles = {}, hiddenShops = {} }, photoToDataUrl, now = new Date()) {
   const outRecords = [];
   for (const r of records) outRecords.push({ ...r, photos: await Promise.all((r.photos || []).map(photoToDataUrl)) });
-  return { app: BACKUP_APP, version: BACKUP_VERSION, exportedAt: now.toISOString(), records: outRecords, myShops, genreFixes };
+  return { app: BACKUP_APP, version: BACKUP_VERSION, exportedAt: now.toISOString(), records: outRecords, myShops, genreFixes, soupStyles, hiddenShops };
 }
 
 // 読み込み：形を確かめて { records, myShops, genreFixes, skipped } を返す。違うファイルなら例外
@@ -70,7 +72,14 @@ export function parseBackup(text) {
   const myShops = (Array.isArray(j.myShops) ? j.myShops : []).map(sanitizeShop).filter(Boolean);
   const genreFixes = {};
   if (j.genreFixes && typeof j.genreFixes === 'object') {
-    for (const [id, g] of Object.entries(j.genreFixes)) if (GENRE_BY_KEY[g] && typeof id === 'string') genreFixes[id.slice(0, 64)] = g;
+    // 版 1 は文字1つ、版 2 は配列
+    for (const [id, g] of Object.entries(j.genreFixes)) { const v = normalizeGenres(g); if (v) genreFixes[id.slice(0, 64)] = v; }
   }
-  return { records, myShops, genreFixes, skipped, badPhotos };
+  const soupStyles = {};
+  if (j.soupStyles && typeof j.soupStyles === 'object') for (const [id, v] of Object.entries(j.soupStyles)) if (normalizeSoup(v)) soupStyles[id.slice(0, 64)] = v;
+  const hiddenShops = {};
+  if (j.hiddenShops && typeof j.hiddenShops === 'object') {
+    for (const [id, h] of Object.entries(j.hiddenShops)) if (h && typeof h === 'object') hiddenShops[id.slice(0, 64)] = { name: String(h.name || '').slice(0, 200), at: Number(h.at) || Date.now() };
+  }
+  return { records, myShops, genreFixes, soupStyles, hiddenShops, skipped, badPhotos };
 }

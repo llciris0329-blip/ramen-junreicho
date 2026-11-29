@@ -1,6 +1,6 @@
 // Google Play 用の画像を作る（npm run store:images）。
 // ・スマホのスクリーンショット 6 枚：Web 版を 360×560 の画面・倍率3 で撮り、上に説明の帯（240px）を付けて 1080×1920 の PNG にする
-// ・フィーチャーグラフィック：1024×500 の PNG を HTML/CSS で作る（アイコンと同じ配色。AI 画像は使わない）
+// ・フィーチャーグラフィック：1024×500 の PNG を HTML/CSS で作る（アイコンと同じ配色：のれんの朱赤。AI 画像は使わない）
 // 見本の記録は架空のメニュー名・メモで作り、写真は図形で描いたラーメンの絵（実在の店の写真は使わない）。Web 版なので広告は写らない。
 // 出力：store/screenshot-1-map.png 〜 screenshot-6-zukan.png、store/feature-graphic.png
 import fs from 'fs';
@@ -13,7 +13,7 @@ const OUT = path.join(ROOT, 'store');
 const PORT = 8661;
 const BASE = `http://localhost:${PORT}/`;
 const SHINJUKU = { lat: 35.6905, lon: 139.7005 }; // 新宿駅のあたり（見本の現在地）
-const NAVY = '#1F3A5F', ORANGE = '#E8862A', PAPER = '#FFFBF5';
+const BRAND = '#A8322A', BRAND_DARK = '#8E2A23', ORANGE = '#E8862A', PAPER = '#FFFBF5'; // アプリの色（のれんの朱赤・スープの橙・生成り）
 fs.mkdirSync(OUT, { recursive: true });
 
 const server = spawn(process.execPath, [path.join(ROOT, 'tools/app/serve.mjs')], { env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
@@ -161,7 +161,7 @@ const comp = await browser.newPage({ viewport: { width: 1080, height: 1920 }, de
 for (const s of shots) {
   const img = fs.readFileSync(s.file).toString('base64');
   await comp.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>
-    body { margin: 0; width: 1080px; height: 1920px; background: ${NAVY}; font-family: system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif; overflow: hidden; }
+    body { margin: 0; width: 1080px; height: 1920px; background: ${BRAND}; font-family: system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif; overflow: hidden; }
     .band { height: 240px; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 76px; font-weight: 800; letter-spacing: 2px; }
     .band span { border-bottom: 10px solid ${ORANGE}; padding-bottom: 6px; }
     img { display: block; width: 1080px; height: 1680px; }
@@ -176,14 +176,14 @@ for (const s of shots) {
 const icon = fs.readFileSync(path.join(ROOT, 'src/assets/icon-512.png')).toString('base64');
 const fg = await browser.newPage({ viewport: { width: 1024, height: 500 }, deviceScaleFactor: 1 });
 await fg.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>
-  body { margin: 0; width: 1024px; height: 500px; overflow: hidden; background: ${NAVY}; font-family: system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif; color: #fff; position: relative; }
+  body { margin: 0; width: 1024px; height: 500px; overflow: hidden; background: ${BRAND}; font-family: system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif; color: #fff; position: relative; }
   .noren { position: absolute; top: 0; left: 0; right: 0; height: 36px; display: flex; gap: 6px; padding: 0 24px; }
-  .noren div { flex: 1; background: ${ORANGE}; border-radius: 0 0 10px 10px; }
+  .noren div { flex: 1; background: ${BRAND_DARK}; border: 3px solid ${ORANGE}; border-top: 0; border-radius: 0 0 10px 10px; }
   .wrap { position: absolute; inset: 36px 0 0 0; display: flex; align-items: center; gap: 44px; padding: 0 64px; }
-  img { width: 220px; height: 220px; border-radius: 44px; box-shadow: 0 10px 30px rgba(0,0,0,.35); flex: none; }
+  img { width: 220px; height: 220px; border-radius: 44px; border: 5px solid #FFFBF5; box-shadow: 0 10px 30px rgba(0,0,0,.35); flex: none; }
   h1 { margin: 0; font-size: 72px; white-space: nowrap; font-weight: 900; letter-spacing: 4px; line-height: 1.1; }
   p { margin: 20px 0 0; font-size: 34px; font-weight: 700; line-height: 1.45; color: ${PAPER}; }
-  p b { color: ${ORANGE}; }
+  p b { color: #FFD9A0; }
   .chips { display: flex; gap: 10px; margin-top: 22px; flex-wrap: wrap; }
   .chips span { font-size: 22px; font-weight: 700; padding: 4px 14px; border-radius: 20px; color: #222; }
 </style></head><body>

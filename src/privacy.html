@@ -7,13 +7,13 @@
 <style>
   :root { --sat: var(--safe-area-inset-top, env(safe-area-inset-top, 0px)); --sab: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)); color-scheme: light dark; }
   body { margin: 0; background: #FFFBF5; color: #222; font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; font-size: 16px; line-height: 1.7; }
-  @media (prefers-color-scheme: dark) { body { background: #14181F; color: #EEE; } a { color: #F2A55C; } }
-  header { background: #1F3A5F; color: #fff; padding: calc(12px + var(--sat)) 16px 12px; }
+  header { background: #A8322A; color: #fff; padding: calc(12px + var(--sat)) 16px 12px; }
   header h1 { margin: 0; font-size: 20px; }
   main { max-width: 720px; margin: 0 auto; padding: 16px 16px calc(32px + var(--sab)); }
   h2 { font-size: 18px; margin: 24px 0 8px; }
   a { color: #A85A12; }
   [hidden] { display: none !important; }
+  @media (prefers-color-scheme: dark) { body { background: #1A1412; color: #EEE; } header { background: #6E211B; } a { color: #F2A55C; } }
   .back { display: inline-block; min-height: 44px; line-height: 44px; }
 </style>
 </head>
@@ -21,7 +21,7 @@
 <header id="pp-header"><h1>プライバシーポリシー</h1></header>
 <main>
 <p id="pp-back"><a class="back" href="index.html">← アプリに戻る</a></p>
-<p>制定日：2026-11-29</p>
+<p>制定日：2026-11-29<br>改定日：2026-11-29</p>
 <p>LLC IRIS（以下「当社」）は、アプリ「らーめん巡礼帖」（以下「本アプリ」）での利用者の情報の扱いを、次のとおり定めます。</p>
 
 <h2>1. 位置情報</h2>
@@ -31,6 +31,7 @@
 <h2>2. 記録・写真</h2>
 <p>利用者が入力した記録（お店、日付、評価、好み、メニュー名、メモ）と写真、自分で追加したお店、付け直したジャンルは、すべて端末の中（アプリのデータ領域）にだけ保存します。当社のサーバーに送ることはありません。アカウントの登録もありません。</p>
 <p>「書き出す」を使うと、これらを1つのファイルにまとめ、利用者が選んだ保存先・送信先（Google ドライブ、メールなど）に渡します。どこに保存するかは利用者が決めます。アプリを削除すると、端末の中の記録も消えます。</p>
+<p>Android アプリ版で「カメラで撮る」を使って撮った写真は、設定の「撮った写真をスマホのアルバムにも保存する」がオン（初期設定）のとき、スマホのアルバム（Pictures/らーめん巡礼帖）にも保存します。アルバムの写真はアプリを削除しても残ります。Android 9 以下の端末では、このためにストレージへの書き込みの許可をお願いすることがあります。アルバムに保存した写真を当社に送ることはありません。</p>
 
 <h2>3. 広告（Google AdMob）</h2>
 <p>Android アプリ版では、Google LLC の広告配信サービス「Google AdMob」を使って広告を表示します。AdMob は、広告の配信・効果の測定・不正の防止のために、広告ID（Android の広告識別子）、端末やアプリの情報、IP アドレス、おおまかな位置などを収集・利用することがあります。詳しくは Google のポリシーをご覧ください。</p>
@@ -41,7 +42,8 @@
 <p>地域によっては、起動時に広告の同意を確認する画面が表示されます。同意の内容は、アプリの「設定・このアプリについて」から変更できます（変更が必要な地域の場合）。広告のカスタマイズは、端末の設定（Google → 広告）からも止められます。Web 版では広告を表示しません。</p>
 
 <h2>4. 地図とお店のデータ</h2>
-<p>地図の背景画像は OpenFreeMap（https://openfreemap.org/ ）から読み込みます。このとき、表示している範囲の地図画像を取りに行くため、利用者の端末の IP アドレスなどの通信上の情報が OpenFreeMap に届きます。お店のデータは OpenStreetMap をもとにアプリに入れてあり、表示のために外部へ問い合わせることはありません。</p>
+<p>地図の背景画像は OpenFreeMap（https://openfreemap.org/ ）から読み込みます。このとき、表示している範囲の地図画像を取りに行くため、利用者の端末の IP アドレスなどの通信上の情報が OpenFreeMap に届きます。お店のデータは OpenStreetMap をもとに作ったものをアプリに入れてあります。</p>
+<p>お店のデータは週に1回、最新のものに作り直しています。本アプリは起動したとき（通信できる場合、1日に1回まで）、お店のデータの最新版を GitHub（https://github.com/ 。GitHub, Inc. が運営）から読み込みます。このとき、利用者の端末の IP アドレスなどの通信上の情報が GitHub に届きます。現在地や記録など、利用者の情報を送ることはありません。</p>
 
 <h2>5. 子どもの利用</h2>
 <p>本アプリは13歳以上の方を対象としています。</p>

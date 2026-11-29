@@ -6,6 +6,7 @@ import path from 'path';
 import { spawn } from 'child_process';
 import { chromium } from 'playwright-core';
 import { ROOT } from '../lib/paths.mjs';
+import { REMOTE_SHOPS_URL } from '../../src/js/shopdata.js';
 
 const OUT = path.join(ROOT, 'docs/screens');
 const PORT = 8653;
@@ -48,11 +49,19 @@ try {
   await page.locator('#screen-map [data-genre="iekei"]').click();
   const after = await countText();
   check('ジャンル「家系」で絞り込める', after !== before, `${before} → ${after}`);
-  const hint = await page.locator('#screen-map [data-add-unknown]').textContent().catch(() => '');
+  const hint = await page.locator('#screen-map [data-toggle-unknown]').textContent().catch(() => '');
   check('ジャンルで絞ると「未判定の店も◯店あります」が出る', /ジャンル未判定の店も [\d,]+ 店あります/.test(hint), hint.trim());
   await shot('02b-filter-hint');
-  await page.locator('#screen-map [data-add-unknown]').click();
-  check('「一緒に表示する」で未判定も絞り込みに入る', await page.locator('#screen-map [data-genre="unknown"][aria-pressed="true"]').count() === 1);
+  await page.locator('#screen-map [data-toggle-unknown]').click();
+  check('「一緒に表示する」で未判定も絞り込みに入る（「未判定」チップも選ばれる）', await page.locator('#screen-map [data-genre="unknown"][aria-pressed="true"]').count() === 1);
+  const hintOn = await page.locator('#screen-map [data-toggle-unknown]').textContent();
+  check('一緒に表示している間は「表示中です。表示しない」に切り替わる', hintOn.includes('表示中') && hintOn.includes('表示しない'), hintOn.trim());
+  await shot('02c-filter-hint-on');
+  await page.locator('#screen-map [data-toggle-unknown]').click();
+  check('「表示しない」で未判定を外せる（何度でも切り替えられる）', await page.locator('#screen-map [data-genre="unknown"][aria-pressed="true"]').count() === 0 && (await page.locator('#screen-map [data-toggle-unknown]').textContent()).includes('一緒に表示する'));
+  await page.locator('#screen-map [data-genre="unknown"]').click();
+  check('「未判定」チップを選ぶと案内も「表示中」になる', (await page.locator('#screen-map [data-toggle-unknown]').textContent()).includes('表示中'));
+  await page.locator('#screen-map [data-toggle-unknown]').click();
   await page.locator('#screen-map [data-visit="todo"]').click();
   check('「まだ」に切り替えられる', await page.locator('#screen-map [data-visit="todo"][aria-pressed="true"]').count() === 1);
   await page.locator('#screen-map [data-visit="all"]').click();
@@ -198,7 +207,7 @@ try {
   await page.locator('.tabs [data-tab="map"]').click();
   await page.waitForTimeout(1500);
   await page.evaluate(() => { const s = window.__rj.state.shopById.get(window.__rj.state.records[0].shopId); window.__rj.mapView().map.jumpTo({ center: [s.lon, s.lat], zoom: 17 }); });
-  await page.waitForTimeout(2500);
+  await page.waitForFunction(() => window.__rj.mapView().map.queryRenderedFeatures({ layers: ['shop-visited'] }).length > 0, null, { timeout: 10000 }).catch(() => {});
   const visitedShown = await page.evaluate(() => window.__rj.mapView().map.queryRenderedFeatures({ layers: ['shop-visited'] }).length);
   check('行った店のピンに ✓ が付く', visitedShown > 0);
   await shot('12-map-visited');
@@ -273,6 +282,105 @@ try {
   const c2 = await p2.evaluate(() => window.__rj.mapView().center());
   check('現在地を使わないと東京駅が中心', Math.abs(c2.lat - 35.6812) < 0.01 && Math.abs(c2.lon - 139.7671) < 0.01);
   await ctx2.close();
+
+  // 12. 1.0.1 の追加：店のデータの最新版・地図の数字・ジャンル複数・家系のスープ・非表示
+  const bundled = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/data/shops.json'), 'utf8'));
+  const newer = { meta: { ...bundled.meta, osmBase: '2099-01-01T00:00:00Z' }, shops: bundled.shops.map((x, i) => (i === 0 ? { ...x, n: '最新データの確認用の店' } : x)) };
+  const ctx3 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: 'ja-JP', acceptDownloads: true, permissions: ['geolocation'], geolocation: { latitude: 35.6905, longitude: 139.7005 } });
+  const p3 = await ctx3.newPage();
+  p3.on('pageerror', e => errors.push(`例外（3）：${e.message}`));
+  p3.on('console', m => { if (m.type() === 'error') errors.push(`console.error（3）：${m.text()}`); });
+  let remoteFetches = 0;
+  await p3.route(REMOTE_SHOPS_URL, r => { remoteFetches++; return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(newer) }); });
+  await p3.goto(BASE);
+  await p3.getByRole('button', { name: '現在地を使う' }).click();
+  const remoteOk = await p3.waitForFunction(() => window.__rj.state.dataMeta && window.__rj.state.dataMeta.source === 'remote', null, { timeout: 20000 }).then(() => true).catch(() => false);
+  check('起動時に店のデータの最新版を読み、形を確かめて使う', remoteOk && await p3.evaluate(id => window.__rj.state.shopById.get(id).name === '最新データの確認用の店', newer.shops[0].id), `問い合わせ ${remoteFetches} 回`);
+  await p3.reload();
+  await p3.waitForFunction(() => window.__rj && window.__rj.state.shops.length > 0);
+  await p3.waitForTimeout(1500);
+  check('次の起動では端末に保存した最新版を使い、1日1回より多くは問い合わせない', remoteFetches === 1 && await p3.evaluate(() => window.__rj.state.dataMeta.source === 'remote'));
+  const ctx4 = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'ja-JP' });
+  const p4 = await ctx4.newPage();
+  await p4.route(REMOTE_SHOPS_URL, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ meta: { ...newer.meta, count: 10 }, shops: newer.shops.slice(0, 10) }) }));
+  await p4.goto(BASE);
+  await p4.waitForFunction(() => window.__rj && window.__rj.state.shops.length > 0);
+  await p4.waitForTimeout(2000);
+  check('件数が大きく減った最新版は使わず、同梱のデータのまま', await p4.evaluate(() => window.__rj.state.dataMeta.source === 'bundled' && window.__rj.state.baseShops.length > 8000));
+  await ctx4.close();
+
+  // 地図を縮小：クラスタの数字が現在地の点より上に描かれる
+  await p3.waitForFunction(() => window.__rj.state.me && window.__rj.mapView().perf.firstShopsAt, null, { timeout: 30000 });
+  await p3.evaluate(() => { const m = window.__rj.mapView().map; const me = window.__rj.state.me; m.jumpTo({ center: [me.lon, me.lat], zoom: 11.5 }); });
+  await p3.waitForTimeout(3000);
+  const order = await p3.evaluate(() => window.__rj.mapView().map.getStyle().layers.map(l => l.id).filter(id => ['clusters', 'shop-points', 'me', 'cluster-count', 'shop-visited'].includes(id)));
+  check('重なる順：クラスタの円・店の丸 → 現在地 → クラスタの数字', order.join(',') === 'clusters,shop-points,me,cluster-count,shop-visited', order.join(','));
+  await p3.screenshot({ path: path.join(OUT, 'web-20-map-zoomout-me.png') });
+  await p3.evaluate(() => window.__rj.mapView().map.jumpTo({ zoom: 13 }));
+  await p3.waitForTimeout(2500);
+  await p3.screenshot({ path: path.join(OUT, 'web-20b-map-zoom13-me.png') });
+
+  // ジャンルを複数付ける（醤油と味噌）→ どちらで絞っても出る
+  const target = await p3.evaluate(() => { const me = window.__rj.state.me; return window.__rj.state.shops.filter(x => x.guess === 'iekei').sort((a, b) => Math.hypot(a.lat - me.lat, a.lon - me.lon) - Math.hypot(b.lat - me.lat, b.lon - me.lon))[0].id; });
+  await p3.evaluate(async id => (await import('./js/pages.js')).openShop(id), target);
+  await p3.locator('.page[data-page="shop"] [data-act="genre"]').click();
+  await p3.locator('.dialog [data-pick-genre="shoyu"]').click();
+  await p3.locator('.dialog [data-pick-genre="miso"]').click();
+  await p3.screenshot({ path: path.join(OUT, 'web-21-genre-multi-dialog.png') });
+  await p3.getByRole('dialog').getByRole('button', { name: '保存する' }).click();
+  await p3.waitForTimeout(400);
+  const g1 = await p3.evaluate(id => window.__rj.state.shopById.get(id).genres, target);
+  check('ジャンルを複数付けられる（醤油・味噌）', g1.join(',') === 'shoyu,miso', g1.join(','));
+  check('店の詳細のラベルも複数出る', await p3.locator('.page[data-page="shop"] .genre-line .genre-chip').count() === 2);
+  const inFilter = await p3.evaluate(async id => { const { filterShops } = await import('./js/filter.js'); const st = window.__rj.state; return ['miso', 'shoyu', 'iekei'].map(g => filterShops(st.shops, { genres: [g], visit: 'all' }, {}).some(x => x.id === id)); }, target);
+  check('絞り込みは、付けたジャンルのどれか1つが合えば出る', inFilter.join(',') === 'true,true,false', inFilter.join(','));
+  // 家系も付けて、スープの作り方を「店炊き」に
+  await p3.locator('.page[data-page="shop"] [data-act="genre"]').click();
+  await p3.locator('.dialog [data-pick-genre="iekei"]').click();
+  await p3.locator('.dialog [data-pick-genre="miso"]').click();
+  await p3.getByRole('dialog').getByRole('button', { name: '保存する' }).click();
+  await p3.waitForTimeout(400);
+  await p3.locator('.page[data-page="shop"] [data-soup="tendaki"]').click();
+  await p3.waitForTimeout(400);
+  const labels = await p3.locator('.page[data-page="shop"] .genre-line').textContent();
+  check('家系の店に「家系・店炊き」と出る', labels.includes('家系・店炊き') && labels.includes('醤油'), labels.replace(/\s+/g, ' ').trim());
+  await p3.screenshot({ path: path.join(OUT, 'web-22-iekei-soup.png') });
+  // 非表示にする → 地図・リスト・検索から消える → 設定で元に戻す
+  const name = await p3.evaluate(id => window.__rj.state.shopById.get(id).name, target);
+  await p3.locator('.page[data-page="shop"] [data-action="hide-shop"]').click();
+  await p3.getByRole('dialog').getByRole('button', { name: '非表示にする' }).click();
+  await p3.waitForTimeout(500);
+  check('店を非表示にすると、地図・リスト・検索に出ない', await p3.evaluate(id => !window.__rj.state.shops.some(x => x.id === id), target) && await p3.locator('.page[data-page="shop"]').count() === 0);
+  await p3.locator('#menu-btn').click();
+  await p3.locator('.page[data-page="settings"] [data-hidden-list]').waitFor();
+  check('設定に「データの保存場所」（件数・写真・容量）が出る', /記録 \d+ 件・写真 \d+ 枚・約 [\d.]+ MB/.test(await p3.locator('.page[data-page="settings"]').textContent()));
+  check('設定に「非表示にした店」が出る', (await p3.locator('[data-hidden-list]').textContent()).includes(name));
+  await p3.locator('[data-hidden-list]').scrollIntoViewIfNeeded();
+  await p3.screenshot({ path: path.join(OUT, 'web-23-hidden-shops.png') });
+  const [dl3] = await Promise.all([p3.waitForEvent('download'), p3.locator('[data-act="export"]').click()]);
+  const ex3 = JSON.parse(fs.readFileSync(await dl3.path(), 'utf8'));
+  check('書き出しにジャンル（複数）・スープ・非表示が入る（版2）', ex3.version === 2 && ex3.genreFixes[target].join(',') === 'iekei,shoyu' && ex3.soupStyles[target] === 'tendaki' && !!ex3.hiddenShops[target], JSON.stringify(ex3.genreFixes[target]));
+  await p3.locator(`[data-unhide="${target}"]`).click();
+  await p3.waitForTimeout(400);
+  check('「元に戻す」で再び表示される', await p3.evaluate(id => window.__rj.state.shops.some(x => x.id === id), target));
+  // 記録の入力中にアプリ（ページ）が読み直されても、下書きから入力画面に戻る
+  await p3.locator('.page[data-page="settings"] [data-page-back]').click();
+  await p3.evaluate(async id => (await import('./js/pages.js')).openRecordEdit({ shopId: id }), target);
+  await p3.locator('#rec-menu').fill('下書きの確認用メニュー');
+  await p3.locator('[data-star="3"]').click();
+  await p3.waitForTimeout(800);
+  await p3.reload();
+  await p3.locator('.page[data-page="record-edit"]').waitFor({ timeout: 15000 }).catch(() => {});
+  check('読み直しても、入力中の記録（下書き）に戻る', await p3.locator('#rec-menu').inputValue().catch(() => '') === '下書きの確認用メニュー' && await p3.locator('[data-star="3"].on').count() === 1);
+  await p3.screenshot({ path: path.join(OUT, 'web-24-draft-restored.png') });
+  await p3.locator('.page[data-page="record-edit"] [data-page-back]').click();
+  await p3.getByRole('dialog').getByRole('button', { name: 'やめる' }).click();
+  await p3.waitForTimeout(500);
+  await p3.reload();
+  await p3.waitForFunction(() => window.__rj && window.__rj.state.shops.length > 0);
+  await p3.waitForTimeout(1000);
+  check('入力をやめたら下書きは消える', await p3.locator('.page[data-page="record-edit"]').count() === 0);
+  await ctx3.close();
 
   check('コンソールにエラーが無い', errors.length === 0, errors.join(' / '));
 } finally {

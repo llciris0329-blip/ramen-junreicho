@@ -5,12 +5,13 @@ import { distanceKm, formatDistance } from './geo.js';
 import { sortByDistance, searchByName } from './filter.js';
 import { onRecordSaved, markInterstitialShown, initialInterstitialState, interstitialAllowedNow, INTERSTITIAL_EVERY } from './ads-policy.js';
 import { makeBackup, parseBackup, sanitizeShop } from './backup.js';
+import { SOUP_STYLES, normalizeGenres, normalizeSoup } from './shopdata.js';
 import { resizePhoto, blobToDataUrl, dataUrlToBlob } from './photos.js';
 import { state, reloadUserData, rebuildShops } from './state.js';
-import { esc, toast, genreChip, genreDot, starsText, openDialog, confirmDialog, photoUrl, dialogOpen, busy } from './ui.js';
+import { esc, toast, genreChip, shopGenreChips, genreDot, starsText, openDialog, confirmDialog, photoUrl, dialogOpen, busy } from './ui.js';
 import * as db from './db.js';
 
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.0.1';
 const CONTACT = 'llciris0329@gmail.com';
 let ctx = null; // app.js から受け取る関数（refreshShops・showTab など）
 export function init(c) { ctx = c; }
@@ -63,7 +64,7 @@ export function shopSummaryHtml(shop) {
   if (shop.mine) lines.push('自分で追加したお店');
   if (shop.visits) lines.push(`<strong class="visit-badge">✓ ${shop.visits}回 行きました</strong>`);
   return `<h2 class="shop-name">${esc(shop.name)}</h2>
-    <div class="genre-line">${genreChip(shop.genre, { guess })}${shop.fixed ? ' <span class="genre-note">（自分で直したジャンル）</span>' : ''}
+    <div class="genre-line">${shopGenreChips(shop, { guess })}${shop.fixed ? ' <span class="genre-note">（自分で付けたジャンル）</span>' : ''}
       ${shop.genre === 'unknown' ? `<button type="button" class="btn btn-small btn-outline" data-action="fix-genre" data-id="${esc(shop.id)}">ジャンルを付ける</button>` : ''}</div>
     <p class="shop-meta">${lines.join('・')}</p>
     ${shop.hours ? `<p class="shop-meta">営業時間（OSM）：${esc(shop.hours)}</p>` : ''}
@@ -88,14 +89,20 @@ export function openShop(id) {
         <div class="record-main"><div class="record-sub">${genreChip(r.genre)}<span class="stars">${starsText(r.stars)}</span><span>${esc(r.date)}</span></div>
         ${r.menu ? `<div>${esc(r.menu)}</div>` : ''}</div></button></li>`).join('')}</ul>` : '<p class="muted">まだ記録がありません</p>'}
       <h2>お店の情報</h2>
+      ${s.genres.includes('iekei') ? `<div class="field"><span class="label">家系のスープの作り方（自分で付ける）</span>
+        <div class="seg" role="group" aria-label="スープの作り方">${Object.entries(SOUP_STYLES).map(([k, l]) => `<button type="button" data-soup="${k}" aria-pressed="${s.soup === k}">${esc(l)}</button>`).join('')}</div>
+        <p class="muted" style="font-size:14px;margin:4px 0 0">選んだものをもう一度押すと「不明」に戻ります。</p></div>` : ''}
       <div class="btn-row" style="flex-direction:column">
-        <button type="button" class="btn btn-outline" data-act="genre">ジャンルを直す</button>
+        <button type="button" class="btn btn-outline" data-act="genre">ジャンルを直す（複数選べます）</button>
         ${s.mine ? '<button type="button" class="btn btn-danger" data-act="delete-shop">このお店を削除する</button>'
-          : '<button type="button" class="btn btn-outline" data-act="osm">この店の情報が違うとき（OSMで直す方法）</button>'}
+          : `<button type="button" class="btn btn-outline" data-action="hide-shop" data-id="${esc(s.id)}">この店を非表示にする（閉店など）</button>
+             <button type="button" class="btn btn-outline" data-act="osm">この店の情報が違うとき（OSMで直す方法）</button>`}
       </div>
       <p class="muted" style="font-size:14px">ジャンルは店名などから付けた目安です。データ：© OpenStreetMap contributors（ODbL）</p>`;
   };
   page.body.addEventListener('click', async e => {
+    const soupBtn = e.target.closest('[data-soup]');
+    if (soupBtn) { await setSoup(id, soupBtn.dataset.soup); render(); return; }
     const act = e.target.closest('[data-act]');
     if (!act) return;
     const s = state.shopById.get(id);
@@ -124,18 +131,71 @@ export async function fixGenreById(id) {
   return true;
 }
 async function fixGenre(shop) {
-  const html = `<p class="muted">いまの目安：${esc(genreLabel(shop.guess))}</p><div class="genre-pick">
-    ${GENRES.map(g => `<button type="button" class="chip-toggle" data-value="${g.key}" aria-pressed="${shop.genre === g.key}">${genreDot(g.key)}${esc(g.label)}</button>`).join('')}</div>`;
-  const v = await openDialog({ title: 'ジャンルを直す', html, buttons: [{ label: '目安に戻す', value: '__reset', cls: 'btn-outline' }, { label: 'やめる', value: undefined, cls: 'btn-outline' }] });
+  // ジャンルは複数選べる（例：醤油と味噌の両方を出す店）。「未判定」はほかと一緒には選べない
+  let picked = new Set(shop.fixed ? shop.genres : []);
+  const html = `<p class="muted" style="margin-bottom:8px">いまの目安：${esc(genreLabel(shop.guess))}。この店のジャンルを選んでください（複数可）。</p><div class="genre-pick">
+    ${GENRES.map(g => `<button type="button" class="chip-toggle" data-pick-genre="${g.key}" aria-pressed="${picked.has(g.key)}">${genreDot(g.key)}${esc(g.label)}</button>`).join('')}</div>`;
+  const v = await openDialog({
+    title: 'ジャンルを付ける・直す', html,
+    buttons: [{ label: '目安に戻す', value: '__reset', cls: 'btn-outline' }, { label: 'やめる', value: undefined, cls: 'btn-outline' }, { label: '保存する', value: '__save' }],
+    onMount: root => root.addEventListener('click', e => {
+      const b = e.target.closest('[data-pick-genre]');
+      if (!b) return;
+      const g = b.dataset.pickGenre;
+      if (picked.has(g)) picked.delete(g);
+      else if (g === 'unknown') picked = new Set(['unknown']);
+      else { picked.delete('unknown'); picked.add(g); }
+      root.querySelectorAll('[data-pick-genre]').forEach(x => x.setAttribute('aria-pressed', picked.has(x.dataset.pickGenre)));
+    }),
+  });
   if (v === undefined) return false;
+  const genres = v === '__save' ? normalizeGenres([...picked]) : null;
+  if (v === '__save' && !genres) { toast('ジャンルを1つ以上選んでください'); return false; }
   const fixes = { ...state.genreFixes };
-  if (v === '__reset') delete fixes[shop.id]; else fixes[shop.id] = v;
+  if (v === '__reset') delete fixes[shop.id];
+  else fixes[shop.id] = GENRES.map(g => g.key).filter(k => genres.includes(k)); // 表の順にそろえる
   await db.kvSet('genreFixes', fixes);
   state.genreFixes = fixes;
   rebuildShops();
   ctx.refreshShops();
-  toast(v === '__reset' ? 'ジャンルを目安に戻しました' : `ジャンルを「${genreLabel(v)}」にしました`);
+  toast(v === '__reset' ? 'ジャンルを目安に戻しました' : `ジャンルを「${fixes[shop.id].map(genreLabel).join('・')}」にしました`);
   return true;
+}
+
+// 家系のスープの作り方（店炊き／セントラルキッチン）。同じものをもう一度選ぶと「不明」に戻す
+async function setSoup(id, style) {
+  const soups = { ...state.soupStyles };
+  if (soups[id] === style) delete soups[id]; else soups[id] = normalizeSoup(style);
+  await db.kvSet('soupStyles', soups);
+  state.soupStyles = soups;
+  rebuildShops();
+  ctx.refreshShops();
+  toast(soups[id] ? `スープの作り方を「${SOUP_STYLES[soups[id]]}」にしました` : 'スープの作り方を「不明」に戻しました');
+}
+
+// 閉店などの店を、この端末の地図・リスト・検索から隠す（設定から元に戻せる）
+export async function hideShop(id) {
+  const shop = state.shopById.get(id);
+  if (!shop) return false;
+  const ok = await confirmDialog({ title: 'この店を非表示にしますか？', message: `「${shop.name}」を地図・リスト・検索に出さないようにします（この端末だけ）。記録は消えません。設定の「非表示にした店」から元に戻せます。`, ok: '非表示にする' });
+  if (!ok) return false;
+  const hidden = { ...state.hiddenShops, [id]: { name: shop.name, at: Date.now() } };
+  await db.kvSet('hiddenShops', hidden);
+  state.hiddenShops = hidden;
+  rebuildShops();
+  ctx.refreshShops();
+  for (const p of [...stack]) if (p.type === 'shop') closePage(p, { force: true });
+  toast('非表示にしました（設定から元に戻せます）');
+  return true;
+}
+async function unhideShop(id) {
+  const hidden = { ...state.hiddenShops };
+  delete hidden[id];
+  await db.kvSet('hiddenShops', hidden);
+  state.hiddenShops = hidden;
+  rebuildShops();
+  ctx.refreshShops();
+  toast('元に戻しました');
 }
 
 function osmHelp(shop) {
@@ -147,7 +207,7 @@ function osmHelp(shop) {
       <ol class="info-list">
         <li>下のリンクから、このお店の OSM のページを開きます。</li>
         <li>OSM のアカウントで「編集」して直すか、アカウントが無ければ地図の「メモ（注記）」で間違いを知らせます。</li>
-        <li>直した内容は、次の取り込み（だいたい1週間以内）でアプリに入ります。</li>
+        <li>直した内容は、次の取り込み（だいたい1週間以内）でアプリに入ります（アプリは通信できるとき、1日1回まで最新のデータを読み込みます）。</li>
       </ol>
       <p><a href="${esc(url)}" data-external>OSM でこのお店を見る</a></p>
       <p class="muted" style="font-size:14px">ジャンルは当社が店名などから付けた目安です。自分の画面だけ直すときは「ジャンルを直す」を使ってください。</p>`,
@@ -164,7 +224,7 @@ export function openShopPick({ onPick } = {}) {
     if (onPick) onPick(id); else openRecordEdit({ shopId: id });
   };
   const rowHtml = (s, km) => `<li><button type="button" class="shop-row" data-pick="${esc(s.id)}"><div class="shop-row-main"><div class="shop-row-name">${esc(s.name)}</div>
-    <div class="shop-row-sub">${genreChip(s.genre)}<span>${esc([prefFullName(s.pref), km != null ? formatDistance(km) : ''].filter(Boolean).join('・'))}</span></div></div></button></li>`;
+    <div class="shop-row-sub">${shopGenreChips(s)}<span>${esc([prefFullName(s.pref), km != null ? formatDistance(km) : ''].filter(Boolean).join('・'))}</span></div></div></button></li>`;
   const renderResults = () => {
     const box = page.body.querySelector('[data-results]');
     if (mode === 'near') {
@@ -266,23 +326,59 @@ const LEVEL_FIELDS = [
 const LEVEL_KEYS = ['low', 'mid', 'high'];
 const MAX_PHOTOS = 3;
 
-export function openRecordEdit({ recordId, shopId } = {}) {
-  const existing = recordId ? state.records.find(r => r.id === recordId) : null;
+// 記録の入力中の内容は、下書きとして端末に随時保存する（カメラを開いている間に Android がアプリを終了しても、戻ってこられるように）
+const DRAFT_KEY = 'recordDraft';
+export const loadRecordDraft = () => db.kvGet(DRAFT_KEY).catch(() => null);
+const clearRecordDraft = () => db.kvSet(DRAFT_KEY, null).catch(() => {});
+let currentEdit = null; // 開いている記録の入力（アプリ再起動後のカメラの結果を渡すため）
+export function addPhotoToOpenEdit(photo) { if (currentEdit) return currentEdit.addNativePhoto(photo); return Promise.resolve(false); }
+const albumOn = () => { try { return localStorage.getItem('rj.saveToAlbum') !== 'no'; } catch { return true; } };
+
+export function openRecordEdit({ recordId, shopId, restore } = {}) {
+  const existing = restore ? (restore.existing ? state.records.find(r => r.id === restore.draft.id) || restore.draft : null)
+    : recordId ? state.records.find(r => r.id === recordId) : null;
   if (recordId && !existing) return;
   const page = openPage('record-edit', existing ? '記録を直す' : '一杯を記録する');
-  const draft = existing ? { ...existing, photos: [...(existing.photos || [])] } : {
-    id: newId('r-'), shopId: '', shopName: '', pref: null, genre: 'unknown', date: todayStr(), stars: 0,
-    firmness: '', richness: '', oil: '', menu: '', memo: '', photos: [], createdAt: Date.now(),
-  };
+  const draft = restore ? { ...restore.draft, photos: [...(restore.draft.photos || [])] }
+    : existing ? { ...existing, photos: [...(existing.photos || [])] } : {
+      id: newId('r-'), shopId: '', shopName: '', pref: null, genre: 'unknown', date: todayStr(), stars: 0,
+      firmness: '', richness: '', oil: '', menu: '', memo: '', photos: [], createdAt: Date.now(),
+    };
   const setShop = id => {
     const s = state.shopById.get(id);
     if (!s) return;
     draft.shopId = s.id; draft.shopName = s.name; draft.pref = s.pref || null;
     if (!existing || draft.genre === 'unknown') draft.genre = s.genre; // ジャンルの初期値は店の目安
   };
-  if (!existing && shopId) setShop(shopId);
-  let dirty = false;
-  page.beforeClose = async () => !dirty || confirmDialog({ title: '入力をやめますか？', message: '入力した内容は保存されません。', ok: 'やめる', cancel: '入力を続ける', danger: true });
+  if (!existing && shopId && !restore) setShop(shopId);
+  let dirty = !!restore;
+  page.beforeClose = async () => {
+    const ok = !dirty || await confirmDialog({ title: '入力をやめますか？', message: '入力した内容は保存されません。', ok: 'やめる', cancel: '入力を続ける', danger: true });
+    if (ok) { clearTimeout(draftTimer); clearRecordDraft(); }
+    return ok;
+  };
+  page.cleanup = () => { if (currentEdit && currentEdit.page === page) currentEdit = null; };
+  // 下書きを保存する（入力のたびに。少しまとめてから）
+  let draftTimer = null;
+  const saveDraftNow = () => { clearTimeout(draftTimer); return db.kvSet(DRAFT_KEY, { existing: !!existing, draft: { ...draft, photos: [...draft.photos] }, savedAt: Date.now() }).catch(e => console.warn('下書きを保存できませんでした：', e && e.message)); };
+  const saveDraftSoon = () => { clearTimeout(draftTimer); draftTimer = setTimeout(saveDraftNow, 300); };
+  // 写真（Android のカメラ・アプリ再起動後のカメラの結果）を足す。アルバムにも保存する設定なら保存する
+  const addNativePhoto = async photo => {
+    if (draft.photos.length >= MAX_PHOTOS) { toast('写真は3枚までです'); return false; }
+    try {
+      const blob = await (await fetch(photo.webPath)).blob();
+      draft.photos.push(await resizePhoto(blob));
+      markDirty();
+      $p('[data-photos]').innerHTML = photosHtml();
+      await saveDraftNow();
+    } catch (e) { toast('写真を読み込めませんでした'); console.warn(e && e.message); return false; }
+    if (photo.path && albumOn() && ctx.native) {
+      const r = await ctx.native.saveToAlbum(photo.path);
+      if (!r.saved) toast('アルバムには保存できませんでした（アプリの中には保存しました）');
+    }
+    return true;
+  };
+  currentEdit = { page, addNativePhoto };
 
   const shopHtml = () => (draft.shopId || draft.shopName
     ? `<div class="picked-shop"><strong>${esc(draft.shopName)}</strong><button type="button" class="btn btn-small btn-outline" data-pick-shop>変える</button></div>`
@@ -291,7 +387,8 @@ export function openRecordEdit({ recordId, shopId } = {}) {
     const urls = draft.photos.map(photoUrl);
     return `<div class="photo-row">${urls.map((u, i) => `<div class="photo-item"><img src="${u}" alt="写真${i + 1}"><button type="button" data-remove-photo="${i}" aria-label="写真${i + 1}を外す"><span class="x" aria-hidden="true">×</span></button></div>`).join('')}</div>
       ${draft.photos.length < MAX_PHOTOS ? `<div class="btn-row"><button type="button" class="btn btn-outline" data-photo="camera">カメラで撮る</button>
-        <button type="button" class="btn btn-outline" data-photo="library">写真から選ぶ</button></div>` : '<p class="muted" style="margin:0">写真は3枚までです</p>'}`;
+        <button type="button" class="btn btn-outline" data-photo="library">写真から選ぶ</button></div>` : '<p class="muted" style="margin:0">写真は3枚までです</p>'}
+      <p class="photo-note">${ctx.native ? `写真はアプリ内に保存されます（アルバムにも保存：${albumOn() ? 'オン' : 'オフ'}）` : '写真はこのブラウザの中に保存されます'}</p>`;
   };
   page.body.innerHTML = `
     <div class="field"><span class="label">お店</span><div data-shop>${shopHtml()}</div></div>
@@ -313,7 +410,7 @@ export function openRecordEdit({ recordId, shopId } = {}) {
     ${existing ? '<button type="button" class="btn btn-danger btn-block" style="margin-top:16px" data-delete>この記録を削除する</button>' : ''}`;
 
   const $p = sel => page.body.querySelector(sel);
-  const markDirty = () => { dirty = true; };
+  const markDirty = () => { dirty = true; saveDraftSoon(); };
   $p('#rec-date').addEventListener('change', e => { draft.date = e.target.value; markDirty(); });
   $p('#rec-menu').addEventListener('input', e => { draft.menu = e.target.value; markDirty(); });
   $p('#rec-memo').addEventListener('input', e => { draft.memo = e.target.value; markDirty(); });
@@ -324,6 +421,7 @@ export function openRecordEdit({ recordId, shopId } = {}) {
       try { draft.photos.push(await resizePhoto(f)); markDirty(); } catch (e) { toast('写真を読み込めませんでした'); console.warn(e && e.message); }
     }
     $p('[data-photos]').innerHTML = photosHtml();
+    saveDraftNow();
   }));
 
   page.body.addEventListener('click', async e => {
@@ -333,7 +431,14 @@ export function openRecordEdit({ recordId, shopId } = {}) {
       return;
     }
     const ph = t.closest('[data-photo]');
-    if (ph) { $p(`[data-file="${ph.dataset.photo}"]`).click(); return; }
+    if (ph && ph.dataset.photo === 'camera' && ctx.native) {
+      // Android：カメラプラグインで撮る。カメラの間にアプリが終了しても、下書きと撮った写真に戻れるよう、先に下書きを保存する
+      await saveDraftNow();
+      const photo = await ctx.native.takePhoto();
+      if (photo) await addNativePhoto(photo);
+      return;
+    }
+    if (ph) { await saveDraftNow(); $p(`[data-file="${ph.dataset.photo}"]`).click(); return; }
     const rm = t.closest('[data-remove-photo]');
     if (rm) { draft.photos.splice(Number(rm.dataset.removePhoto), 1); markDirty(); $p('[data-photos]').innerHTML = photosHtml(); return; }
     const g = t.closest('[data-genre-pick]');
@@ -357,6 +462,8 @@ export function openRecordEdit({ recordId, shopId } = {}) {
     if (delBtn) await busy(delBtn, async () => {
       if (!(await confirmDialog({ title: '記録を削除しますか？', message: `${draft.date}「${draft.shopName}」の記録を削除します。元に戻せません。`, ok: '削除する', danger: true }))) return;
       await db.remove('records', draft.id);
+      clearTimeout(draftTimer);
+      await clearRecordDraft();
       await reloadUserData();
       ctx.refreshShops();
       closePage(page, { force: true });
@@ -379,6 +486,9 @@ export function openRecordEdit({ recordId, shopId } = {}) {
       console.warn(e && e.message);
       return;
     }
+    clearTimeout(draftTimer);
+    await clearRecordDraft();
+    dirty = false;
     await reloadUserData();
     closeAllPages();
     ctx.showTab('records');
@@ -418,22 +528,39 @@ export function openSettings() {
   const privacyBtn = ctx.native && ctx.native.privacyOptionsRequired()
     ? '<li><button type="button" class="btn btn-outline btn-block" data-act="privacy-options">広告の同意をやり直す（プライバシー設定）</button></li>' : '';
   const meta = state.dataMeta || {};
+  const hiddenHtml = () => {
+    const list = Object.entries(state.hiddenShops).sort((a, b) => b[1].at - a[1].at);
+    return list.length ? `<ul class="settings-list">${list.map(([id, h]) => `<li class="hidden-row"><span>${esc(h.name)}</span>
+      <button type="button" class="btn btn-small btn-outline" data-unhide="${esc(id)}">元に戻す</button></li>`).join('')}</ul>`
+      : '<p class="muted" style="margin-top:0">非表示にした店はありません。閉店した店などは、店カード・店の詳細の「この店を非表示にする」で隠せます。</p>';
+  };
+  const photos = state.records.flatMap(r => r.photos || []);
+  const mb = (photos.reduce((n, b) => n + (b.size || 0), 0) / 1048576);
   page.body.innerHTML = `
+    <h2>データの保存場所</h2>
+    <p style="margin-top:0">記録と写真は${ctx.native ? 'このスマホのアプリの中' : 'このブラウザの中'}に保存されています（記録 ${state.records.length} 件・写真 ${photos.length} 枚・約 ${mb < 0.1 && photos.length ? '0.1' : mb.toFixed(1)} MB）。
+      ${ctx.native ? 'アプリを削除すると消える' : 'ブラウザのデータを消すと消える'}ので、機種変更の前に「書き出す」でファイルに保存してください。</p>
+    ${ctx.native ? `<div class="field"><span class="label">撮った写真をスマホのアルバムにも保存する</span>
+      <div class="seg" role="group" aria-label="アルバムにも保存"><button type="button" data-album="on" aria-pressed="${albumOn()}">保存する</button><button type="button" data-album="off" aria-pressed="${!albumOn()}">保存しない</button></div>
+      <p class="muted" style="font-size:14px;margin:4px 0 0">「カメラで撮る」で撮った写真を、アルバム（Pictures/らーめん巡礼帖）にも保存します。</p></div>` : ''}
     <h2>記録のバックアップ</h2>
     <p class="muted" style="margin-top:0">記録はこの端末の中だけに保存しています。機種変更のときなどは、ファイルに書き出して、新しい端末で読み込んでください。</p>
     <div class="btn-row"><button type="button" class="btn" data-act="export">書き出す</button>
       <button type="button" class="btn btn-outline" data-act="import">読み込む</button></div>
     <input type="file" accept="application/json,.json" data-import hidden>
+    <h2>非表示にした店</h2>
+    <div data-hidden-list>${hiddenHtml()}</div>
     <h2>広告</h2>
     <ul class="settings-list">${privacyBtn}<li>${ctx.native ? 'このアプリは広告（Google AdMob）で運営しています。地図と記録の入力の画面には広告を出しません。' : 'Web 版では広告を出していません。'}</li></ul>
     <h2>データの出典</h2>
     <ul class="info-list">
-      <li>お店・地名：© <a href="https://www.openstreetmap.org/copyright" data-external>OpenStreetMap contributors</a>（ODbL）。${meta.osmBase ? `データの時点：${esc(meta.osmBase.slice(0, 10))}` : ''}</li>
+      <li>お店・地名：© <a href="https://www.openstreetmap.org/copyright" data-external>OpenStreetMap contributors</a>（ODbL）。${meta.osmBase ? `データの時点：${esc(meta.osmBase.slice(0, 10))}（${meta.source === 'remote' ? '最新版を読み込み済み' : 'アプリに入っているデータ'}）` : ''}</li>
+      <li>お店のデータは週1回 OpenStreetMap から作り直しています。アプリは起動時（通信できるとき、1日1回まで）に最新版を読み込みます。</li>
       <li>ジャンルと都道府県の割り当ては LLC IRIS が加えたもので、ODbL 1.0 で公開します（公開先は準備中）。</li>
       <li>地図：<a href="https://openfreemap.org/" data-external>© OpenFreeMap</a> <a href="https://www.openmaptiles.org/" data-external>© OpenMapTiles</a> © OpenStreetMap contributors。地図の表示に MapLibre GL JS を使っています。</li>
     </ul>
     <h2>ジャンルについて</h2>
-    <p>お店のジャンルは、チェーン名・店名などから当社が自動で付けた<strong>目安</strong>です。分からないお店は「未判定」になります。違うときは、お店の詳細の「ジャンルを直す」で自分の画面だけ直せます。</p>
+    <p>お店のジャンルは、チェーン名・店名などから当社が自動で付けた<strong>目安</strong>です。分からないお店は「未判定」になります。違うときは、お店の詳細の「ジャンルを直す」で自分の画面だけ直せます（複数のジャンルも選べます）。家系の店には、スープの作り方（店炊き・セントラルキッチン）も自分で付けられます。</p>
     <h2>このアプリについて</h2>
     <ul class="settings-list">
       <li><button type="button" class="btn btn-outline btn-block" data-act="privacy">プライバシーポリシー</button></li>
@@ -442,6 +569,15 @@ export function openSettings() {
       <li>バージョン：${APP_VERSION}</li>
     </ul>`;
   page.body.addEventListener('click', async e => {
+    const al = e.target.closest('[data-album]');
+    if (al) {
+      try { localStorage.setItem('rj.saveToAlbum', al.dataset.album === 'on' ? 'yes' : 'no'); } catch { /* 保存できない */ }
+      page.body.querySelectorAll('[data-album]').forEach(b => b.setAttribute('aria-pressed', b === al));
+      toast(al.dataset.album === 'on' ? '撮った写真をアルバムにも保存します' : 'アルバムには保存しません');
+      return;
+    }
+    const un = e.target.closest('[data-unhide]');
+    if (un) { await busy(un, () => unhideShop(un.dataset.unhide)); page.body.querySelector('[data-hidden-list]').innerHTML = hiddenHtml(); return; }
     const act = e.target.closest('[data-act]');
     if (!act) return;
     if (act.dataset.act === 'export') await busy(act, exportData);
@@ -468,7 +604,7 @@ function openPrivacy() {
 
 async function exportData() {
   try {
-    const backup = await makeBackup({ records: state.records, myShops: state.myShops, genreFixes: state.genreFixes }, blobToDataUrl);
+    const backup = await makeBackup({ records: state.records, myShops: state.myShops, genreFixes: state.genreFixes, soupStyles: state.soupStyles, hiddenShops: state.hiddenShops }, blobToDataUrl);
     const text = JSON.stringify(backup);
     const name = `ramen-junreicho-${todayStr()}.json`;
     if (ctx.native) await ctx.native.shareTextFile(name, text);
@@ -517,6 +653,8 @@ async function importDataOnce(text) {
     await db.putMany('records', data.records);
     await db.putMany('myShops', data.myShops);
     await db.kvSet('genreFixes', { ...state.genreFixes, ...data.genreFixes });
+    await db.kvSet('soupStyles', { ...state.soupStyles, ...data.soupStyles });
+    await db.kvSet('hiddenShops', { ...state.hiddenShops, ...data.hiddenShops });
     await reloadUserData();
     ctx.refreshShops();
     toast(`${data.records.length} 件の記録を読み込みました${badPhotos ? `（壊れた写真 ${badPhotos} 枚は読み込みませんでした）` : ''}`, badPhotos ? 4000 : 2200);

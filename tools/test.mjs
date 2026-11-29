@@ -14,6 +14,7 @@ import { bannerWanted, onRecordSaved, markInterstitialShown, initialInterstitial
 import { TEST_ADS, PRODUCTION_ADS, adsFor, isTestAds } from '../src/ads-config.js';
 import { parseBackup, makeBackup, sanitizeRecord } from '../src/js/backup.js';
 import { filterShops, sortByDistance, searchByName, normalizeText } from '../src/js/filter.js';
+import { validateShopsJson, isNewerData, normalizeGenres, normalizeSoup, REMOTE_SHOPS_URL } from '../src/js/shopdata.js';
 import { distanceKm, formatDistance } from '../src/js/geo.js';
 
 let passed = 0, failed = 0;
@@ -260,7 +261,7 @@ await test('書き出し → 読み込み（写真つき）', async () => {
   assert.deepEqual(back.records[0].photos, ['data:image/jpeg;base64,AAAA']);
   assert.equal(back.records[0].menu, 'こってり');
   assert.equal(back.myShops[0].name, '自分の店');
-  assert.deepEqual(back.genreFixes, { n1: 'miso' });
+  assert.deepEqual(back.genreFixes, { n1: ['miso'] }, '版1の形（文字1つ）も配列にして読む');
 });
 await test('読み込み：違うファイル・壊れた記録・危ない写真を断る', () => {
   assert.throws(() => parseBackup('not json'), /JSON/);
@@ -278,8 +279,42 @@ await test('読み込み：違うファイル・壊れた記録・危ない写�
   assert.equal(r2.records.length, 1, '壊れた写真があっても記録は読み込む');
   assert.deepEqual(r2.records[0].photos, ['data:image/png;base64,iVBO']);
   assert.equal(r.myShops.length, 0);
-  assert.deepEqual(r.genreFixes, { n2: 'jiro' });
+  assert.deepEqual(r.genreFixes, { n2: ['jiro'] });
   assert.equal(sanitizeRecord({ id: 'a', date: '2026-01-01', photos: [1, 2, 3, 4] }).photos.length, 3, '写真は3枚まで');
+});
+
+await test('書き出し 版2：ジャンル複数・スープの作り方・非表示にした店', async () => {
+  const b = await makeBackup({ records: [], myShops: [], genreFixes: { n1: ['shoyu', 'miso'] }, soupStyles: { n2: 'tendaki', n3: 'xx' }, hiddenShops: { n4: { name: '閉店した店', at: 5 } } }, async () => '');
+  assert.equal(b.version, 2);
+  const r = parseBackup(JSON.stringify(b));
+  assert.deepEqual(r.genreFixes, { n1: ['shoyu', 'miso'] });
+  assert.deepEqual(r.soupStyles, { n2: 'tendaki' }, '知らない値は捨てる');
+  assert.deepEqual(r.hiddenShops, { n4: { name: '閉店した店', at: 5 } });
+  const old = parseBackup(JSON.stringify({ app: 'ramen-junreicho', version: 1, records: [], genreFixes: { n9: 'iekei' } }));
+  assert.deepEqual(old.genreFixes, { n9: ['iekei'] });
+  assert.deepEqual(old.soupStyles, {});
+});
+await test('店のジャンル（複数）の正規化', () => {
+  assert.deepEqual(normalizeGenres('miso'), ['miso']);
+  assert.deepEqual(normalizeGenres(['shoyu', 'miso', 'shoyu']), ['shoyu', 'miso']);
+  assert.deepEqual(normalizeGenres(['unknown', 'miso']), ['miso'], '未判定はほかと一緒に持たない');
+  assert.deepEqual(normalizeGenres(['unknown']), ['unknown']);
+  assert.equal(normalizeGenres(['xx']), null);
+  assert.equal(normalizeGenres(null), null);
+  assert.equal(normalizeSoup('central'), 'central');
+  assert.equal(normalizeSoup('x'), '');
+});
+await test('店のデータの最新版：形と件数を確かめる', () => {
+  const j = readJson('src/data/shops.json');
+  assert.deepEqual(validateShopsJson(j, j.shops.length), { ok: true });
+  assert.equal(validateShopsJson({ meta: { ...j.meta }, shops: j.shops.slice(0, 5000) }, j.shops.length).ok, false, '件数が合わない');
+  assert.equal(validateShopsJson({ meta: { ...j.meta, count: 5000 }, shops: j.shops.slice(0, 5000) }, j.shops.length).ok, false, '大きく減ったら使わない');
+  assert.equal(validateShopsJson({ meta: { ...j.meta }, shops: [...j.shops.slice(1), { ...j.shops[0], g: 'xx' }] }, j.shops.length).ok, false, '知らないジャンル');
+  assert.equal(validateShopsJson({ meta: { ...j.meta }, shops: [...j.shops.slice(1), { ...j.shops[0], w: 'javascript:x' }] }, j.shops.length).ok, false, '危ない URL');
+  assert.equal(validateShopsJson('<html>', 9000).ok, false);
+  assert.equal(isNewerData({ osmBase: '2026-12-06T00:00:00Z' }, { osmBase: '2026-11-28T20:35:51Z' }), true);
+  assert.equal(isNewerData({ osmBase: '2026-11-28T20:35:51Z' }, { osmBase: '2026-11-28T20:35:51Z' }), false, '同じ時点なら切り替えない');
+  assert.match(REMOTE_SHOPS_URL, /^https:\/\/raw\.githubusercontent\.com\/llciris0329-blip\/ramen-junreicho\/main\/src\/data\/shops\.json$/);
 });
 
 // ---------- 絞り込み・検索・距離 ----------
@@ -291,6 +326,8 @@ await test('絞り込み：ジャンル・行った／まだ', () => {
   assert.deepEqual(filterShops(shops, { genres: ['miso'], visit: 'todo' }, visits).map(s => s.id), ['c']);
   assert.deepEqual(filterShops(shops, { genres: [], visit: 'done' }, visits).map(s => s.id), ['a']);
   assert.deepEqual(filterShops(shops, { genres: ['miso', 'shio'], visit: 'all' }, visits).length, 3);
+  const multi = [{ id: 'm', genre: 'shoyu', genres: ['shoyu', 'miso'] }, { id: 'n', genre: 'shio', genres: ['shio'] }];
+  assert.deepEqual(filterShops(multi, { genres: ['miso'], visit: 'all' }, {}).map(s => s.id), ['m'], '複数のジャンルのどれかが合えば表示');
 });
 await test('検索：カタカナ/ひらがな・全角/半角をそろえる・前方一致が先', () => {
   assert.equal(normalizeText('ラーメン　ＡＢＣ'), 'らーめんabc');

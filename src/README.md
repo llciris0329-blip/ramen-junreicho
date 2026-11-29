@@ -56,11 +56,16 @@ export RJ_BUILD_DIR="$HOME/.cache/ramen-junreicho/build"   # ★外付けディ�
 - `PRODUCTION_ADS` に `TODO` で始まる仮の値やおかしな値があると、`bundleRelease` が `checkProductionAds` で止まる
   （デバッグ版は作れる）。`node tools/app/check-release.mjs` でも確かめられる。
 
+### 店のデータの更新
+- 週1回（月曜 3:30）GitHub Actions の「店舗データの更新（週1回）」が OSM から作り直して main にコミットする（手動でも実行できる）。
+- インストール済みのアプリは、起動して少したってから（通信できるとき・1日1回まで）
+  `https://raw.githubusercontent.com/llciris0329-blip/ramen-junreicho/main/src/data/shops.json` を読み、形と件数を確かめて新しければ使う。
+
 ### エミュレーターで確かめる
 ```sh
 ~/Library/Android/sdk/emulator/emulator -avd Medium_Phone_API_36.1 &
 adb install -r "$RJ_BUILD_DIR/app/outputs/apk/debug/app-debug.apk"
-node tools/app/emulator-check.mjs docs/screens   # 同意→地図→リスト（テストバナー）→記録保存（テスト全画面広告）を操作して撮る
+node tools/app/emulator-check.mjs docs/screens   # 同意→地図→リスト（テストバナー）→記録保存（テスト全画面広告）→カメラ（アクティビティを保持しない）→ダークモード を操作して撮る
 ```
 
 ## 店舗データの作り方

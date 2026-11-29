@@ -1,5 +1,6 @@
 // 画面の小さな部品：文字のエスケープ・お知らせ（トースト）・確認ダイアログ・ジャンルの丸ラベル
 import { genreColor, genreLabel, genreTextColor } from './genres.js';
+import { SOUP_STYLES } from './shopdata.js';
 
 // ユーザーの入力や店名などは、必ずこれを通してから画面に入れる
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -13,10 +14,15 @@ export function toast(message, ms = 2200) {
   toastTimer = setTimeout(() => el.classList.remove('show'), ms);
 }
 
-export function genreChip(key, { guess = false } = {}) {
+export function genreChip(key, { guess = false, suffix = '' } = {}) {
   const cls = key === 'unknown' ? ' unknown' : '';
   const style = key === 'unknown' ? '' : ` style="background:${genreColor(key)};color:${genreTextColor(key)}"`;
-  return `<span class="genre-chip${cls}"${style}>${esc(genreLabel(key))}</span>${guess ? '<span class="genre-note">（目安）</span>' : ''}`;
+  return `<span class="genre-chip${cls}"${style}>${esc(genreLabel(key))}${suffix ? `・${esc(suffix)}` : ''}</span>${guess ? '<span class="genre-note">（目安）</span>' : ''}`;
+}
+// 店のジャンルの丸ラベル（複数のことがある）。家系でスープの作り方が付いていれば「家系・店炊き」
+export function shopGenreChips(shop, { guess = false } = {}) {
+  const genres = shop.genres || [shop.genre];
+  return genres.map((g, i) => genreChip(g, { guess: guess && i === genres.length - 1, suffix: g === 'iekei' && shop.soup ? SOUP_STYLES[shop.soup] : '' })).join(' ');
 }
 export const genreDot = key => `<span class="dot${key === 'unknown' ? ' unknown' : ''}" style="background:${genreColor(key)}"></span>`;
 export const starsText = n => (n > 0 ? '★'.repeat(n) + '☆'.repeat(5 - n) : '未評価');

@@ -13,10 +13,37 @@ const AdMob = reg('AdMob');
 const Geolocation = reg('Geolocation');
 const Filesystem = reg('Filesystem');
 const Share = reg('Share');
+const Camera = reg('Camera');
+const Album = reg('Album'); // アプリの中の小さなプラグイン（android/app/.../AlbumPlugin.java）：写真をアルバムに保存する
 
 // ---------- 戻るボタン ----------
 export function onBackButton(handler) { App.addListener('backButton', handler); }
 export function exitApp() { App.exitApp(); }
+
+// ---------- カメラ ----------
+// 撮った写真：{ webPath（アプリの中で読む URL）, path（ファイルの場所。アルバムへの保存に使う） }。やめたときは null。
+// 撮影の結果を受け取る仕組み（startActivityForResult）を使う getPhoto で撮る。カメラの間に Android がアプリを終了しても、
+// 起動し直したときに appRestoredResult で結果が届く（onRestoredPhoto）
+export async function takePhoto() {
+  try {
+    const p = await Camera.getPhoto({ source: 'CAMERA', resultType: 'uri', quality: 90, width: 2560, height: 2560, correctOrientation: true, saveToGallery: false });
+    return p && p.webPath ? { webPath: p.webPath, path: p.path } : null;
+  } catch (e) {
+    if (!/cancel/i.test(String(e && e.message))) console.warn('カメラ：', e && e.message);
+    return null;
+  }
+}
+// アプリが終了・再作成されたあとに届いたカメラの結果を受け取る（App プラグインが、受け取られるまで取っておいてくれる）
+export function onRestoredPhoto(handler) {
+  App.addListener('appRestoredResult', r => {
+    if (r && r.pluginId === 'Camera' && r.methodName === 'getPhoto' && r.success && r.data && r.data.webPath) handler({ webPath: r.data.webPath, path: r.data.path });
+  });
+}
+// 撮った写真をスマホのアルバム（Pictures/らーめん巡礼帖）にも保存する。Android 10 以上は権限なし、9 以下はストレージの書き込み権限
+export async function saveToAlbum(path) {
+  try { return await Album.saveImage({ path, album: 'らーめん巡礼帖' }); }
+  catch (e) { console.warn('アルバムに保存できませんでした：', e && e.message); return { saved: false }; }
+}
 
 // ---------- 現在地 ----------
 // 位置の権限だけを確かめ、まだなら Android の確認を出す（位置は取らない）。許可されたら true

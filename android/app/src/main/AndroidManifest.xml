@@ -50,9 +50,11 @@
     <!-- Permissions -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- 現在地（近くの店を出すため。端末の中で使うだけで送らない）。カメラの権限は宣言しない
-         （写真は Android のカメラアプリに撮ってもらうので不要） -->
+         （写真は Android のカメラアプリに撮ってもらう（@capacitor/camera）ので不要） -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- 撮った写真をアルバムに保存する（設定でオフにできる）。Android 9 以下だけで使う。10 以上は MediaStore で権限なし -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
 </manifest>

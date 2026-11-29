@@ -10,7 +10,7 @@ import path from 'path';
 
 const OUT = process.argv[2] || 'docs/screens';
 const PKG = 'io.github.fullmoonsatoshisudo.ramenjunreicho';
-const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 64 << 20, timeout: 60000 });
+const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 64 << 20, timeout: 120000 });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const lines = [];
 let failed = 0, shotNo = 0;
@@ -22,6 +22,13 @@ const shot = name => {
   try { fs.writeFileSync(f, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64 << 20, timeout: 60000 })); note(`画面：${path.basename(f)}`); }
   catch { note(`画面を撮れませんでした：${path.basename(f)}`); }
 };
+// アプリを起動する。重いエミュレーターでは、pm clear の直後などに「Activity が無い」と一時的に言われるので、少し待ってやり直す
+async function startApp() {
+  for (let i = 0; i < 12; i++) {
+    try { adb('shell', 'am', 'start', '-n', `${PKG}/.MainActivity`); return; }
+    catch (e) { if (i === 11) throw e; await sleep(5000); }
+  }
+}
 const topActivity = () => { try { return (adb('shell', 'dumpsys', 'activity', 'activities').match(/(?:topResumedActivity|mResumedActivity)[^\n]*/) || [''])[0]; } catch { return ''; } };
 // 画面の部品（uiautomator）から、文字や説明が合うものの中心を探す
 function findNode(re) {
@@ -32,7 +39,8 @@ function findNode(re) {
       const n = m[0];
       const text = (n.match(/ text="([^"]*)"/) || [])[1] || '';
       const desc = (n.match(/ content-desc="([^"]*)"/) || [])[1] || '';
-      if (!re.test(text) && !re.test(desc)) continue;
+      const rid = (n.match(/ resource-id="([^"]*)"/) || [])[1] || '';
+      if (!re.test(text) && !re.test(desc) && !re.test(rid)) continue;
       const b = n.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
       if (b) return { x: (+b[1] + +b[3]) >> 1, y: (+b[2] + +b[4]) >> 1, text: text || desc };
     }
@@ -100,8 +108,13 @@ try {
   try { adb('emu', 'geo', 'fix', '139.7005', '35.6595'); } catch { /* 位置を入れられない */ }
   adb('logcat', '-c');
   const launchedAt = Date.now();
-  adb('shell', 'am', 'start', '-n', `${PKG}/.MainActivity`);
+  await startApp();
   await connect();
+  const ONLY_CAMERA = process.env.EMU_ONLY === 'camera'; // カメラの確認だけ（エミュレーターが不安定なとき用）
+  if (ONLY_CAMERA) {
+    await waitFor('window.__rj && window.__rj.state.shops.length > 0', 90000);
+    await js("localStorage.setItem('rj.location', 'no'); [...document.querySelectorAll('.dialog button')].forEach(b => { if (b.textContent.includes('使わない')) b.click(); }); true");
+  } else {
   // 初回の「現在地を使いますか？」は、広告の準備（同意の確認・初期化）を待たずに出る
   const cardShown = await waitFor("document.body.innerText.includes('現在地を使いますか')", 60000);
   const cardMs = Date.now() - launchedAt;
@@ -145,6 +158,11 @@ try {
   check('地図に店のピンが出る', pins > 0, `${pins} 個`);
   check('地図の画面ではバナーを出さない', !(await js('window.__rj.adDebug().bannerShown')));
   shot('map');
+  // 縮小したとき：クラスタの数字が現在地の点に隠れない（重なる順：店の丸 → 現在地 → 数字）
+  await js("(() => { const m = window.__rj.mapView().map; const me = window.__rj.state.me; m.jumpTo({ center: [me.lon, me.lat], zoom: 11.5 }); return true; })()");
+  await sleep(6000);
+  shot('map-zoomout');
+  await js("(() => { const m = window.__rj.mapView().map; const me = window.__rj.state.me; m.jumpTo({ center: [me.lon, me.lat], zoom: 14 }); return true; })()");
 
   // 3. リスト（上部にテストバナー）
   await click('.tabs [data-tab="list"]');
@@ -211,7 +229,7 @@ try {
   // 広告を閉じずにアプリを終了 → 起動し直しても回数は0のまま
   adb('shell', 'am', 'force-stop', PKG);
   await sleep(2000);
-  adb('shell', 'am', 'start', '-n', `${PKG}/.MainActivity`);
+  await startApp();
   await connect();
   await waitFor('window.__rj && window.__rj.state.records.length > 0', 60000);
   const adState2 = JSON.parse(await js("localStorage.getItem('rj.interstitial')") || '{}');
@@ -232,7 +250,7 @@ try {
     adb('shell', 'am', 'force-stop', PKG);
     await sleep(2000);
     const t0 = Date.now();
-    adb('shell', 'am', 'start', '-n', `${PKG}/.MainActivity`);
+    await startApp();
     await connect();
     await waitFor('window.__rj && window.__rj.mapView() && window.__rj.mapView().perf.firstShopsAt', 60000);
     const wall = Date.now() - t0;
@@ -242,11 +260,48 @@ try {
   note(`起動して店の丸が地図に出るまで：${startTimes.join(' ／ ')}（エミュレーターは実機より遅い。CDP の確認の間隔は0.5秒）`);
   shot('restart-map');
 
+  }
+
+  // 6b. カメラ：「アクティビティを保持しない」をオンにして、カメラの間にアプリが終了しても、入力中の記録と撮った写真に戻る
+  adb('shell', 'settings', 'put', 'global', 'always_finish_activities', '1');
+  try {
+    await js(`(async () => { const st = window.__rj.state; const id = st.shops[0].id; (await import('./js/pages.js')).openRecordEdit({ shopId: id }); return true; })()`);
+    await waitFor("document.querySelector('.page[data-page=\"record-edit\"]')", 10000);
+    await js("document.querySelector('#rec-menu').value = 'カメラの確認'; document.querySelector('#rec-menu').dispatchEvent(new Event('input', { bubbles: true })); true");
+    await sleep(1500);
+    await click('[data-photo="camera"]');
+    await sleep(8000);
+    shot('camera-app');
+    let shutter = null;
+    for (let i = 0; i < 10 && !shutter; i++) { shutter = findNode(/shutter|シャッター|撮影/i); if (!shutter) await sleep(1500); }
+    if (shutter) adb('shell', 'input', 'tap', String(shutter.x), String(shutter.y)); else adb('shell', 'input', 'keyevent', '27');
+    await sleep(5000);
+    let done = null;
+    for (let i = 0; i < 10 && !done; i++) { done = findNode(/done|^OK$|完了|確定|保存/i); if (!done) await sleep(1500); }
+    if (done) adb('shell', 'input', 'tap', String(done.x), String(done.y));
+    note(`カメラ：シャッター ${shutter ? shutter.text || 'あり' : 'キーで代用'}・完了 ${done ? done.text || 'あり' : '見つからない'}`);
+    await sleep(6000);
+    await connect();
+    const back = await waitFor("document.querySelector('.page[data-page=\"record-edit\"]') && document.querySelector('#rec-menu').value === 'カメラの確認' && document.querySelectorAll('.photo-item img').length === 1", 40000);
+    check('「アクティビティを保持しない」でも、撮影後に入力中の記録と写真に戻る', back, await js("JSON.stringify({ page: !!document.querySelector('.page[data-page=\"record-edit\"]'), menu: (document.querySelector('#rec-menu') || {}).value, photos: document.querySelectorAll('.photo-item img').length })"));
+    shot('camera-restored');
+    await sleep(3000);
+    const media = adb('shell', 'content', 'query', '--uri', 'content://media/external/images/media', '--projection', 'relative_path:_display_name');
+    check('撮った写真がアルバム（Pictures/らーめん巡礼帖）にも保存される', /Pictures\/らーめん巡礼帖/.test(media), (media.match(/[^\n]*らーめん巡礼帖[^\n]*/) || ['見つからない'])[0].trim());
+    // 入力をやめる（下書きを消す）
+    await js("document.querySelector('.page[data-page=\"record-edit\"] [data-page-back]').click(); true");
+    await sleep(1000);
+    await js("[...document.querySelectorAll('.dialog button')].find(b => b.textContent.includes('やめる')).click(); true");
+    await sleep(1000);
+  } finally {
+    adb('shell', 'settings', 'put', 'global', 'always_finish_activities', '0');
+  }
+
   // 6. ダークモード：端末をダークにして起動し直すと、アプリも暗くなる
   adb('shell', 'cmd', 'uimode', 'night', 'yes');
   adb('shell', 'am', 'force-stop', PKG);
   await sleep(2000);
-  adb('shell', 'am', 'start', '-n', `${PKG}/.MainActivity`);
+  await startApp();
   await connect();
   await waitFor('!!window.__rj', 30000);
   await sleep(4000);

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- アプリの色（src/css/style.css と同じ）：のれんの紺・スープの橙・背景 -->
-    <color name="noren">#1F3A5F</color>
+    <!-- アプリの色（src/css/style.css と同じ）：のれんの朱赤・スープの橙・背景 -->
+    <color name="noren">#A8322A</color>
     <color name="soup">#E8862A</color>
     <color name="paper">#FFFBF5</color>
 </resources>

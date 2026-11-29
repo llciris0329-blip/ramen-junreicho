@@ -5,8 +5,8 @@ import { rankFor, badgesFor } from './rank.js';
 import { TOKYO_STATION, formatDistance, distanceKm } from './geo.js';
 import { filterShops, sortByDistance, searchByName } from './filter.js';
 import { bannerWanted } from './ads-policy.js';
-import { state, saveFilter, loadShopData, loadPlaces, reloadUserData } from './state.js';
-import { esc, toast, genreChip, genreDot, starsText, openDialog, closeTopDialog, setDialogListener, dialogOpen, photoUrl, releasePhotoUrls } from './ui.js';
+import { state, saveFilter, loadShopData, loadPlaces, reloadUserData, checkRemoteShops } from './state.js';
+import { esc, toast, genreChip, shopGenreChips, genreDot, starsText, openDialog, closeTopDialog, setDialogListener, dialogOpen, photoUrl, releasePhotoUrls } from './ui.js';
 import { createMap } from './map.js';
 import * as pages from './pages.js';
 
@@ -88,10 +88,13 @@ function renderFilters() {
     .map(([k, l]) => `<button type="button" data-visit="${k}" aria-pressed="${visit === k}">${l}</button>`).join('');
   const count = filteredShops().length;
   // ジャンルで絞ったとき：ジャンルが付いていない店も多いことを知らせ、一緒に出せるようにする
+  // 「未判定」チップが選ばれている＝未判定の店も一緒に表示、と一致させる。押すたびに出す／隠すを切り替える
   let hint = '';
-  if (genres.length && !genres.includes('unknown')) {
+  const others = genres.filter(g => g !== 'unknown');
+  if (others.length) {
     const unknown = filterShops(state.shops, { genres: ['unknown'], visit }, state.summary.shopVisits).length;
-    if (unknown) hint = `<button type="button" class="hint-btn" data-add-unknown>ジャンル未判定の店も ${unknown.toLocaleString()} 店あります（自分で付けられます）。<u>一緒に表示する</u></button>`;
+    if (genres.includes('unknown')) hint = `<button type="button" class="hint-btn" data-toggle-unknown aria-pressed="true">ジャンル未判定の店も表示中です。<u>表示しない</u></button>`;
+    else if (unknown) hint = `<button type="button" class="hint-btn" data-toggle-unknown aria-pressed="false">ジャンル未判定の店も ${unknown.toLocaleString()} 店あります（自分で付けられます）。<u>一緒に表示する</u></button>`;
   }
   const html = `<div class="chip-scroll" role="group" aria-label="ジャンルで絞り込む">${chips.join('')}</div>
     <div class="filter-row"><div class="seg" role="group" aria-label="行った・まだで絞り込む">${seg}</div>
@@ -104,8 +107,9 @@ function renderFilters() {
   });
 }
 function onFilterClick(e) {
-  if (e.target.closest('[data-add-unknown]')) {
-    state.filter.genres = GENRES.map(x => x.key).filter(k => k === 'unknown' || state.filter.genres.includes(k));
+  if (e.target.closest('[data-toggle-unknown]')) {
+    const on = state.filter.genres.includes('unknown');
+    state.filter.genres = GENRES.map(x => x.key).filter(k => (k === 'unknown' ? !on : state.filter.genres.includes(k)));
     saveFilter();
     refreshShops();
     return;
@@ -165,7 +169,8 @@ function openSheet(id) {
       <button type="button" class="btn btn-accent" data-action="record-shop" data-id="${esc(shop.id)}">記録する</button>
       <button type="button" class="btn btn-outline" data-action="route" data-id="${esc(shop.id)}">ルート</button>
       <button type="button" class="btn btn-outline" data-action="shop-detail" data-id="${esc(shop.id)}">詳細</button>
-    </div>`;
+    </div>
+    ${shop.mine ? '' : `<button type="button" class="link-btn" data-action="hide-shop" data-id="${esc(shop.id)}">この店を非表示にする（閉店など）</button>`}`;
   sheet.hidden = false;
 }
 function closeSheet() { const s = $('#shop-sheet'); if (s) s.hidden = true; }
@@ -217,7 +222,7 @@ function renderList() {
   $('#list-origin').textContent = label;
   const rows = sorted.slice(0, listLimit).map(({ shop, km }) => `<li><button type="button" class="shop-row" data-action="shop-detail" data-id="${esc(shop.id)}">
       <div class="shop-row-main"><div class="shop-row-name">${esc(shop.name)}</div>
-        <div class="shop-row-sub">${genreChip(shop.genre)}<span>${formatDistance(km)}</span>${shop.mine ? '<span>自分で追加</span>' : ''}</div></div>
+        <div class="shop-row-sub">${shopGenreChips(shop)}<span>${formatDistance(km)}</span>${shop.mine ? '<span>自分で追加</span>' : ''}</div></div>
       ${shop.visits ? `<span class="visit-badge">✓ ${shop.visits}回</span>` : ''}
     </button></li>`);
   $('#shop-list').innerHTML = rows.length ? rows.join('') : '<li class="empty">条件に合うお店がありません。絞り込みを変えてみてください</li>';
@@ -293,6 +298,7 @@ function onClick(e) {
     case 'route': return openRoute(state.shopById.get(id));
     case 'edit-record': return pages.openRecordEdit({ recordId: id });
     case 'add-shop': return pages.openShopAdd({});
+    case 'hide-shop': return pages.hideShop(id).then(ok => { if (ok) closeSheet(); });
     case 'fix-genre': return pages.fixGenreById(id).then(ok => { if (ok && !$('#shop-sheet').hidden) openSheet(id); });
     default: return undefined;
   }
@@ -347,13 +353,23 @@ async function start() {
     .catch(e => { toast('お店のデータを読み込めませんでした'); console.warn(e && e.message); })
     .then(() => reloadUserData())
     .then(() => refreshShops());
+  // 店のデータの最新版（週1回 OSM から作り直したもの）を、起動時に1日1回まで裏で確かめる。新しければ切り替える
+  // 地図の画像の読み込みと通信を取り合わないよう、少し待ってから
+  dataReady.then(() => new Promise(r => setTimeout(r, 6000))).then(() => checkRemoteShops())
+    .then(updated => { if (updated) { refreshShops(); toast('お店のデータを最新にしました'); } });
   // 2回目以降の起動で「現在地を使う」なら、広告の準備を待たずに現在地を取りにいく
   if (locationChoice() === 'yes') locate({ quiet: true });
   // 初回は「現在地を使いますか？」をすぐ出す（広告の準備は待たない。地図の画面にはもともと広告を出さない）
   const cardDone = locationChoice() ? Promise.resolve() : askLocationOnce();
   // 広告の同意（UMP。必要な地域だけ）と初期化は裏で進める。同意フォームは説明カードと権限の確認が終わってから出す
   const adsReady = native ? native.initAds({ beforeConsentForm: () => cardDone }) : Promise.resolve();
-  await Promise.all([dataReady, cardDone, adsReady]);
+  // 入力中の記録の下書きがあれば、入力画面に戻す（カメラの間に Android がアプリを終了したときなど）。
+  // そのあとに届くカメラの結果（appRestoredResult）は、その入力画面の写真に足す
+  await dataReady;
+  const saved = await pages.loadRecordDraft();
+  if (saved && saved.draft) { pages.openRecordEdit({ restore: saved }); toast('入力中の記録を戻しました'); }
+  if (native) native.onRestoredPhoto(photo => pages.addPhotoToOpenEdit(photo));
+  await Promise.all([cardDone, adsReady]);
   pages.preloadInterstitialIfDue();
 }
 start().catch(e => console.warn('起動できませんでした：', e && e.message));

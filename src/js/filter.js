@@ -5,7 +5,8 @@ import { distanceKm } from './geo.js';
 export function filterShops(shops, filter, visits) {
   const genres = new Set(filter.genres || []);
   return shops.filter(s => {
-    if (genres.size && !genres.has(s.genre)) return false;
+    // 店のジャンルは複数のことがある（自分で付けたとき）。どれか1つが合えば表示する
+    if (genres.size && !(s.genres || [s.genre]).some(g => genres.has(g))) return false;
     const n = visits[s.id] || 0;
     if (filter.visit === 'todo' && n > 0) return false;
     if (filter.visit === 'done' && n === 0) return false;
