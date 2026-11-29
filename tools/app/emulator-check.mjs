@@ -99,8 +99,14 @@ try {
   adb('shell', 'pm', 'grant', PKG, 'android.permission.ACCESS_COARSE_LOCATION');
   try { adb('emu', 'geo', 'fix', '139.7005', '35.6595'); } catch { /* 位置を入れられない */ }
   adb('logcat', '-c');
+  const launchedAt = Date.now();
   adb('shell', 'am', 'start', '-n', `${PKG}/.MainActivity`);
   await connect();
+  // 初回の「現在地を使いますか？」は、広告の準備（同意の確認・初期化）を待たずに出る
+  const cardShown = await waitFor("document.body.innerText.includes('現在地を使いますか')", 60000);
+  const cardMs = Date.now() - launchedAt;
+  const adsReadyAtCard = await js('!!(window.__rj.adDebug() && window.__rj.adDebug().ready)');
+  check('初回の「現在地を使いますか？」が広告の準備を待たずに出る', cardShown, `起動の操作から約 ${cardMs}ms・その時点で広告の準備は${adsReadyAtCard ? '済み' : 'まだ'}`);
   // 環境変数 EMU_CONSENT_EEA=1 のとき：同意の画面を「EEA にいる」として出させる（デバッグ版だけ有効）。
   // Google のテスト用アプリIDには同意のメッセージが登録されていないため、フォームは出せずに広告が止まる（2026-11-29 に確認）。
   // 本番のアプリIDで AdMob の「プライバシーとメッセージ」を作ってから確かめる
@@ -127,7 +133,7 @@ try {
   check('広告のIDはテスト用（デバッグ版）', (await js('window.__rj.adDebug().mode')) === 'test');
 
   // 2. 現在地の説明 → 地図
-  check('現在地の説明カードが出る', await waitFor("document.body.innerText.includes('現在地を使いますか')", 20000));
+  check('現在地の説明カードが出たまま', await waitFor("document.body.innerText.includes('現在地を使いますか')", 20000));
   shot('location-card');
   try { adb('emu', 'geo', 'fix', '139.7005', '35.6595'); } catch { /* 位置を入れられない */ }
   await js("[...document.querySelectorAll('.dialog button')].find(b => b.textContent.includes('現在地を使う')).click(); true");
@@ -199,13 +205,19 @@ try {
   check('次の保存のあと、記録の一覧で全画面広告が出る', interstitial, topActivity().trim());
   await sleep(4000);
   shot('interstitial');
-  // 閉じる（閉じるボタンが出るまで待って押す。見つからなければ戻るボタン）
-  for (let i = 0; i < 10 && /AdActivity/.test(topActivity()); i++) {
-    const close = findNode(/close|閉じる/i);
-    if (close) adb('shell', 'input', 'tap', String(close.x), String(close.y)); else adb('shell', 'input', 'keyevent', '4');
-    await sleep(2000);
-  }
-  check('全画面広告を閉じるとアプリに戻る', !/AdActivity/.test(topActivity()));
+  // 全画面広告を出した時点で、回数は0に戻り、時刻が保存されている（閉じる前に）
+  const adState = JSON.parse(await js("localStorage.getItem('rj.interstitial')") || '{}');
+  check('全画面広告を出した時点で回数が0に戻り、時刻が保存される', adState.saves === 0 && adState.lastShownAt > 0, JSON.stringify(adState));
+  // 広告を閉じずにアプリを終了 → 起動し直しても回数は0のまま
+  adb('shell', 'am', 'force-stop', PKG);
+  await sleep(2000);
+  adb('shell', 'am', 'start', '-n', `${PKG}/.MainActivity`);
+  await connect();
+  await waitFor('window.__rj && window.__rj.state.records.length > 0', 60000);
+  const adState2 = JSON.parse(await js("localStorage.getItem('rj.interstitial')") || '{}');
+  check('広告を出したままアプリを終了しても、回数は0のまま', adState2.saves === 0 && adState2.lastShownAt === adState.lastShownAt, JSON.stringify(adState2));
+  await click('.tabs [data-tab="records"]');
+  check('起動し直すとアプリの画面に戻る', !/AdActivity/.test(topActivity()));
   await sleep(2000);
   check('記録が4件ある', (await js('window.__rj.state.records.length')) === 4);
   check('記録の一覧の上部にバナーが出る', await waitFor('window.__rj.adDebug().bannerShown', 15000));

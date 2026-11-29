@@ -405,9 +405,9 @@ function afterNewRecord() {
   // 表示の直前に、いまが「記録の一覧・ダイアログなし・保存から間もない」かを確かめる（入力などの上には出さない）
   const canShow = () => interstitialAllowedNow({ screen: ctx.currentScreen(), dialogOpen: dialogOpen(), elapsedMs: Date.now() - savedAt });
   setTimeout(async () => {
-    const result = await ctx.native.showInterstitial(canShow);
-    // 出せたときだけ数え直す。出さなかった（skipped／unavailable）ときは、次の保存でまた試す
-    if (result === 'shown') saveAdState(markInterstitialShown(Date.now()));
+    // 出すと決めた時点で（表示を頼む前に）回数を0に戻し、時刻を保存する。広告を出したままアプリを終了されても数え直されるように。
+    // 出さなかった（skipped／unavailable）ときは数え直さず、次の保存でまた試す
+    await ctx.native.showInterstitial(canShow, () => saveAdState(markInterstitialShown(Date.now())));
   }, 600);
 }
 

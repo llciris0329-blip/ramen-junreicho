@@ -55,8 +55,13 @@ await test('ジャンル判定：店名のキーワード', () => {
   assert.equal(g('長浜屋台'), 'tonkotsu', '「長浜」は豚骨');
   assert.equal(g('久留米 大砲'), 'tonkotsu', '「久留米」は豚骨');
   assert.equal(g('中華そば 青空'), 'shoyu', '「中華そば」は醤油（目安）');
-  assert.equal(g('煮干中華そば 鈴蘭'), 'niboshi', '煮干しを先に見る');
-  assert.equal(g('博多担々麺 有吉商店'), 'tantan', '担々を先に見る');
+  assert.equal(g('煮干中華そば 鈴蘭'), 'unknown', '違うジャンルの言葉が2つ（煮干し・中華そば）なら決めつけない');
+  assert.equal(g('博多担々麺 有吉商店'), 'unknown', '博多と担々の2つなら決めつけない');
+  assert.equal(g('丸星中華そばセンター 久留米'), 'unknown', '久留米と中華そば');
+  assert.equal(g('博多あご出汁中華そば 六味亭'), 'unknown', '博多と中華そば');
+  assert.equal(g('煮干しラーメン にぼし屋'), 'niboshi', '同じジャンルの言葉が2つなら、そのジャンル');
+  assert.equal(classifyGenre({ name: '博多中華そば', brand: '一蘭' }, rules), 'tonkotsu', 'チェーン名で決まるものはそのまま');
+  assert.equal(classifyGenre({ name: '味噌つけ麺', cuisine: 'ramen;tsukemen' }, rules), 'tsukemen', 'OSM のタグで決まるものはそのまま');
   assert.equal(g('ラーメン魁力屋 新宿店'), 'shoyu');
   assert.equal(g('博多一幸舎'), 'tonkotsu');
   assert.equal(g('長浜塩元帥'), 'shio', 'チェーン名を先に見る');
@@ -153,10 +158,12 @@ await test('全画面広告：出す直前に、いまの画面が「記録の�
   const st = onRecordSaved({ saves: 2, lastShownAt: null }, 0).state;
   assert.equal(onRecordSaved(st, 1000).show, true);
 });
-await test('pages.js：全画面広告は表示の直前に画面を確かめ、出せたときだけ数え直す', () => {
+await test('pages.js：全画面広告は表示の直前に画面を確かめ、出すと決めた時点で数え直す', () => {
   const t = fs.readFileSync(path.join(ROOT, 'src/js/pages.js'), 'utf8');
-  assert.match(t, /showInterstitial\(canShow\)/);
-  assert.match(t, /result === 'shown'\) saveAdState\(markInterstitialShown/);
+  assert.match(t, /showInterstitial\(canShow,/);
+  assert.match(t, /showInterstitial\(canShow, \(\) => saveAdState\(markInterstitialShown/, '出すと決めた時点で回数を0に戻して保存する');
+  const n0 = fs.readFileSync(path.join(ROOT, 'src/js/native.js'), 'utf8');
+  assert.ok(n0.indexOf('onShowing();') < n0.indexOf('return AdMob.showInterstitial()') && n0.indexOf('onShowing();') > 0, '表示を頼む前に onShowing を呼ぶ');
   const n = fs.readFileSync(path.join(ROOT, 'src/js/native.js'), 'utf8');
   assert.ok((n.match(/if \(!canShow\(\)\)/g) || []).length >= 3, '読み込みの前・読み込みのあと・表示の直前で確かめる');
 });

@@ -19,6 +19,14 @@ export function onBackButton(handler) { App.addListener('backButton', handler); 
 export function exitApp() { App.exitApp(); }
 
 // ---------- 現在地 ----------
+// 位置の権限だけを確かめ、まだなら Android の確認を出す（位置は取らない）。許可されたら true
+export async function ensureLocationPermission() {
+  try {
+    let perm = await Geolocation.checkPermissions();
+    if (perm.location !== 'granted' && perm.coarseLocation !== 'granted') perm = await Geolocation.requestPermissions({ permissions: ['location', 'coarseLocation'] });
+    return perm.location === 'granted' || perm.coarseLocation === 'granted';
+  } catch { return false; }
+}
 // 断られたとき・取れないときは null（呼び出し側が東京駅を中心にする）
 export async function getPosition() {
   try {
@@ -107,7 +115,9 @@ function syncBanner() {
 export function setBannerWanted(want) { ads.want = !!want; return syncBanner(); }
 
 // 起動時に1回：同意（UMP）→ 広告の初期化。13歳以上向けのアプリとして扱う（子ども向けの扱いはしない）
-export function initAds() {
+// beforeConsentForm：同意フォームを出す前に待つもの（初回の「現在地を使いますか？」と権限の確認が終わるまで。画面が重ならないように）。
+// 同意の確認と初期化は裏で進めるので、地図や説明カードはこれを待たない
+export function initAds({ beforeConsentForm = () => Promise.resolve() } = {}) {
   if (ads.init) return ads.init;
   ads.init = (async () => {
     await loadAdsMode();
@@ -116,6 +126,7 @@ export function initAds() {
       let info = await AdMob.requestConsentInfo(consentDebugOptions());
       canRequest = info.canRequestAds !== false;
       if (info.isConsentFormAvailable && info.status === 'REQUIRED') {
+        await beforeConsentForm();
         // 同意フォームを出せなかったとき（通信なし等）は、確認した時点の canRequestAds に従う（同意が無いまま広告を読み込まない）
         try { info = await AdMob.showConsentForm(); } catch (e) { console.warn('広告の同意フォームを出せませんでした：', e && e.message); }
         canRequest = info.canRequestAds !== false;
@@ -165,7 +176,9 @@ export function preloadInterstitial() {
 
 // 全画面広告を出す。戻り値：'shown'（出した）／'skipped'（いまは出してよい画面ではない）／'unavailable'（通信なし・在庫なしなど）
 // canShow：表示の直前に呼ぶ関数。false なら出さない（読み込みに時間がかかり、その間に入力などを始めていたとき）
-export async function showInterstitial(canShow = () => true) {
+// onShowing：出すと決めた直後（表示を頼む前）に呼ぶ関数。回数のリセットを先に保存するため
+//   （広告を出したままアプリを終了されると、閉じたときの処理が動かないので）
+export async function showInterstitial(canShow = () => true, onShowing = () => {}) {
   if (!canShow()) return 'skipped';
   if (!inter.ready) await withTimeout(preloadInterstitial(), 12000).catch(() => false);
   if (!inter.ready) return 'unavailable';
@@ -180,6 +193,7 @@ export async function showInterstitial(canShow = () => true) {
       // 待ち受けの登録の間に画面が変わったときも出さない
       if (!canShow()) { finish('skipped'); return undefined; }
       inter.ready = false; // 一度出した広告は使えない
+      onShowing();
       return AdMob.showInterstitial().then(() => { ads.counts.interstitial++; });
     }).catch(e => { console.warn('全画面広告を出せませんでした：', e && e.message); finish('unavailable'); });
   });

@@ -56,7 +56,10 @@ async function askLocationOnce() {
     buttons: [{ label: '使わない', value: 'no', cls: 'btn-outline' }, { label: '現在地を使う', value: 'yes' }],
   });
   setLocationChoice(v === 'yes' ? 'yes' : 'no');
-  if (v === 'yes') await locate();
+  if (v !== 'yes') return;
+  // Android の権限の確認まではここで待つ（このあと出るかもしれない広告の同意フォームと重ならないように）。位置の取得は待たない
+  if (native) await native.ensureLocationPermission();
+  locate();
 }
 
 // ---------- タブ ----------
@@ -346,12 +349,12 @@ async function start() {
     .then(() => refreshShops());
   // 2回目以降の起動で「現在地を使う」なら、広告の準備を待たずに現在地を取りにいく
   if (locationChoice() === 'yes') locate({ quiet: true });
-  // 広告の同意（UMP。必要な地域だけ表示される）→ 現在地の説明カード（初回だけ）
-  const adsReady = native ? native.initAds() : Promise.resolve();
-  await dataReady;
-  await adsReady;
+  // 初回は「現在地を使いますか？」をすぐ出す（広告の準備は待たない。地図の画面にはもともと広告を出さない）
+  const cardDone = locationChoice() ? Promise.resolve() : askLocationOnce();
+  // 広告の同意（UMP。必要な地域だけ）と初期化は裏で進める。同意フォームは説明カードと権限の確認が終わってから出す
+  const adsReady = native ? native.initAds({ beforeConsentForm: () => cardDone }) : Promise.resolve();
+  await Promise.all([dataReady, cardDone, adsReady]);
   pages.preloadInterstitialIfDue();
-  if (!locationChoice()) await askLocationOnce();
 }
 start().catch(e => console.warn('起動できませんでした：', e && e.message));
 

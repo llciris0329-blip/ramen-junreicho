@@ -1,9 +1,10 @@
 端末：Android 16（API 36）
+OK  初回の「現在地を使いますか？」が広告の準備を待たずに出る（起動の操作から約 28233ms・その時点で広告の準備はまだ）
 画面：emulator-01-no-consent.png
 同意の画面は出ませんでした（この地域・端末では不要と判定された）
 OK  広告の準備ができた（テスト用ID）（{"mode":"test","ready":true,"bannerShown":false,"bannerHeight":0,"banner":0,"interstitial":0}）
 OK  広告のIDはテスト用（デバッグ版）
-OK  現在地の説明カードが出る
+OK  現在地の説明カードが出たまま
 画面：emulator-02-location-card.png
 OK  現在地が取れた
 OK  地図に店のピンが出る（45 個）
@@ -20,16 +21,18 @@ OK  1回目の保存のあとは全画面広告を出さない
 OK  記録の入力ではバナーを出さない（2回目）
 OK  2回目の保存のあとは全画面広告を出さない
 OK  保存の直後に「＋ 記録する」を押せた
-OK  3回目の保存の直後に入力を始めると、入力画面の上に全画面広告を出さない（topResumedActivity=ActivityRecord{153867495 u0 io.github.fullmoonsatoshisudo.ramenjunreicho/.MainActivity t90}）
+OK  3回目の保存の直後に入力を始めると、入力画面の上に全画面広告を出さない（topResumedActivity=ActivityRecord{136070618 u0 io.github.fullmoonsatoshisudo.ramenjunreicho/.MainActivity t90}）
 画面：emulator-07-record-edit-no-ad.png
-OK  次の保存のあと、記録の一覧で全画面広告が出る（topResumedActivity=ActivityRecord{60869392 u0 io.github.fullmoonsatoshisudo.ramenjunreicho/com.google.android.gms.ads.AdActivity t90}）
+OK  次の保存のあと、記録の一覧で全画面広告が出る（topResumedActivity=ActivityRecord{189477030 u0 io.github.fullmoonsatoshisudo.ramenjunreicho/com.google.android.gms.ads.AdActivity t90}）
 画面：emulator-08-interstitial.png
-OK  全画面広告を閉じるとアプリに戻る
+OK  全画面広告を出した時点で回数が0に戻り、時刻が保存される（{"saves":0,"lastShownAt":1795910145708}）
+OK  広告を出したままアプリを終了しても、回数は0のまま（{"saves":0,"lastShownAt":1795910145708}）
+OK  起動し直すとアプリの画面に戻る
 OK  記録が4件ある
 OK  記録の一覧の上部にバナーが出る
 画面：emulator-09-records.png
 画面：emulator-10-zukan.png
-起動して店の丸が地図に出るまで：起動の操作から 14118ms（ページ内では 10024ms） ／ 起動の操作から 9341ms（ページ内では 6635ms）（エミュレーターは実機より遅い。CDP の確認の間隔は0.5秒）
+起動して店の丸が地図に出るまで：起動の操作から 28929ms（ページ内では 19234ms） ／ 起動の操作から 17463ms（ページ内では 14247ms）（エミュレーターは実機より遅い。CDP の確認の間隔は0.5秒）
 画面：emulator-11-restart-map.png
 OK  端末がダークモードならアプリも暗くなる（rgb(20, 24, 31)）
 画面：emulator-12-dark-records.png
