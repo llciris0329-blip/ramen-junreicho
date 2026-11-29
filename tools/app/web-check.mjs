@@ -417,7 +417,9 @@ try {
   await page.locator('#menu-btn').click();
   const darkSw = page.locator('.page[data-page="settings"] [data-switch="mapDark"]');
   check('設定に「地図を暗くする」（初期オフ）', (await darkSw.getAttribute('aria-checked')) === 'false');
-  await darkSw.click();
+  // 1.0.8：スイッチは行の文字を押しても切り替わる
+  await page.locator('.page[data-page="settings"] .row.sw-row', { hasText: '地図を暗くする' }).locator('.v').click();
+  check('設定のスイッチは行の文字を押しても切り替わる', (await page.locator('.page[data-page="settings"] [data-switch="mapDark"]').getAttribute('aria-checked')) === 'true');
   await page.evaluate(async () => (await import('./js/pages.js')).closeAllPages());
   const darkOn = await page.waitForFunction(() => { const v = window.__rj.mapView(); return v.styleUrl().endsWith('/styles/dark') && v.map.isStyleLoaded() && !!v.map.getLayer('shop-points') && v.map.querySourceFeatures('shops').length > 0; }, null, { timeout: 20000 }).then(() => true).catch(() => false);
   check('「地図を暗くする」をオンにすると dark スタイル（店の層も残る）・出典の帯も暗い', darkOn && (await creditSum()) < 200 && (await page.locator('.map-credit').textContent()).includes('OpenStreetMap'));
@@ -465,6 +467,11 @@ try {
   await page.locator('#shop-sheet .omikuji-again [data-action="omikuji"]').click();
   const omDlg = page.getByRole('dialog');
   check('おみくじ：引き直しは、何がもらえるかを見せてから選ぶ', (await omDlg.textContent()).includes('もう1回引けます'));
+  // 1.0.8：ダイアログを開いたら、出ていたお知らせは消える（ダイアログの文やボタンに重ならない）
+  await page.waitForTimeout(300);
+  check('ダイアログを開くとお知らせは消える（ダイアログに重ならない）', await st(() => !document.querySelector('#toast').classList.contains('show')));
+  await st(async () => { const { toast } = await import('./js/ui.js'); toast('ダイアログの途中のお知らせの確認'); });
+  check('ダイアログを開いている間のお知らせは、暗い幕の下に出る', await st(() => { const t = document.querySelector('#toast'); return t.classList.contains('under-dialog') && Number(getComputedStyle(t).zIndex) < Number(getComputedStyle(document.querySelector('.dialog-backdrop')).zIndex); }));
   await omDlg.getByRole('button', { name: 'もらう' }).click();
   await page.waitForTimeout(600);
   const om2 = await st(() => document.querySelector('#shop-sheet [data-action="toggle-want"]').dataset.id);
@@ -473,7 +480,7 @@ try {
   await st(() => window.__rj.showTab('zukan'));
   await page.locator('[data-action="skins"]').click();
   const skinSheet = page.locator('.bsheet');
-  check('きせかえ：5〜8種類と、開け方（広告を見て開ける）が出る', (await skinSheet.locator('.skin-item').count()) >= 6 && (await skinSheet.textContent()).includes('広告を見て開ける'));
+  check('きせかえ：5〜8種類と、開け方が出る（Web 版は「広告を見て」と出さない）', (await skinSheet.locator('.skin-item').count()) >= 6 && (await skinSheet.textContent()).includes('開ける') && !(await skinSheet.textContent()).includes('広告を見て'));
   await skinSheet.locator('[data-value="kin"]').click();
   await page.getByRole('dialog').getByRole('button', { name: 'もらう' }).click();
   await page.waitForTimeout(500);
@@ -496,7 +503,7 @@ try {
       requestConsentInfo: async () => ({ canRequestAds: true, status: 'NOT_REQUIRED', isConsentFormAvailable: false }),
       initialize: async () => {}, showBanner: async () => { setTimeout(() => fire('bannerAdSizeChanged', { height: 60 }), 50); },
       hideBanner: async () => {}, resumeBanner: async () => {},
-      prepareRewardVideoAd: async o => { window.__mock.calls.push(['prepareReward', o.adId]); if (window.__mock.reward === 'unavailable') throw new Error('no fill'); return {}; },
+      prepareRewardVideoAd: async o => { window.__mock.calls.push(['prepareReward', o.adId]); if (window.__mock.delay) await new Promise(r => setTimeout(r, window.__mock.delay)); if (window.__mock.reward === 'unavailable') throw new Error('no fill'); return {}; },
       showRewardVideoAd: async () => {
         window.__mock.calls.push(['showReward']);
         if (window.__mock.reward === 'rewarded') { fire('onRewardedVideoAdReward', { type: 'Reward', amount: 1 }); setTimeout(() => fire('onRewardedVideoAdDismissed'), 30); return { type: 'Reward', amount: 1 }; }
@@ -525,15 +532,28 @@ try {
   check('アプリ：バナーが出ている画面に「広告を24時間消す」が出る', await pn.locator('#screen-list .adfree-mini').isVisible());
   await pn.locator('#screen-list .adfree-mini').click();
   check('アプリ：見る前に何がもらえるかを見せる', (await pn.getByRole('dialog').textContent()).includes('24時間'));
-  await pn.evaluate(() => { window.__mock.reward = 'dismissed'; });
+  await pn.evaluate(() => { window.__mock.reward = 'dismissed'; window.__mock.delay = 5000; });
   await pn.getByRole('dialog').getByRole('button', { name: '広告を見る' }).click();
-  await pn.waitForTimeout(500);
+  await pn.waitForTimeout(300);
+  const loadingUi = await pn.evaluate(() => { const d = document.querySelector('[role="dialog"]'); return { text: !d.querySelector('.reward-loading').hidden && d.textContent.includes('広告を読み込んでいます'), disabled: [...d.querySelectorAll('[data-rw]')].every(b => b.disabled) }; });
+  check('アプリ：「広告を見る」を押すと「広告を読み込んでいます…」が出てボタンを押せなくなる', loadingUi.text && loadingUi.disabled, JSON.stringify(loadingUi));
+  // 読み込み中に外側を押す・戻る・ほかの広告の入口を押しても、二重に始めない
+  await pn.mouse.click(5, 5);
+  await pn.evaluate(() => { document.querySelector('#screen-list .adfree-mini').click(); });
+  await pn.waitForTimeout(200);
+  check('アプリ：読み込み中は閉じられず、二重に始めない', await pn.evaluate(() => document.querySelectorAll('[role="dialog"]').length === 1 && window.__mock.calls.filter(c => c[0] === 'prepareReward').length === 1));
+  await pn.evaluate(() => { window.__mock.delay = 0; });
+  check('アプリ：広告が終わると確認の画面は閉じる', await pn.waitForFunction(() => document.querySelectorAll('[role="dialog"]').length === 0, null, { timeout: 10000 }).then(() => true).catch(() => false));
+  await pn.waitForFunction(() => document.documentElement.classList.contains('banner-on'), null, { timeout: 10000 }).catch(() => {});
   check('アプリ：途中で閉じたらごほうびなし', await pn.evaluate(() => !localStorage.getItem('rj.adFreeUntil') && document.documentElement.classList.contains('banner-on')));
   await pn.evaluate(() => { window.__mock.reward = 'rewarded'; });
   await pn.locator('#screen-list .adfree-mini').click();
   await pn.getByRole('dialog').getByRole('button', { name: '広告を見る' }).click();
-  await pn.waitForFunction(() => !document.documentElement.classList.contains('banner-on'), null, { timeout: 5000 }).catch(() => {});
-  check('アプリ：最後まで見たら24時間バナーを出さない（テスト用のリワードID）', await pn.evaluate(() => !document.documentElement.classList.contains('banner-on') && JSON.parse(localStorage.getItem('rj.adFreeUntil')) - Date.now() > 23.9 * 3600e3 && window.__mock.calls.some(c => c[0] === 'prepareReward' && c[1] === 'ca-app-pub-3940256099942544/5224354917')));
+  // 確認の画面を開いている間はバナーを隠すので、画面が閉じて（広告が終わって）から確かめる
+  await pn.waitForFunction(() => document.querySelectorAll('[role="dialog"]').length === 0, null, { timeout: 10000 }).catch(() => {});
+  await pn.waitForTimeout(500);
+  const adFreeState = await pn.evaluate(() => ({ bannerOn: document.documentElement.classList.contains('banner-on'), left: JSON.parse(localStorage.getItem('rj.adFreeUntil')) - Date.now(), calls: window.__mock.calls, dialogs: document.querySelectorAll('[role="dialog"]').length }));
+  check('アプリ：最後まで見たら24時間バナーを出さない（テスト用のリワードID）', !adFreeState.bannerOn && adFreeState.left > 23.9 * 3600e3 && adFreeState.calls.some(c => c[0] === 'prepareReward' && c[1] === 'ca-app-pub-3940256099942544/5224354917'), JSON.stringify(adFreeState));
   await pn.locator('#menu-btn').click();
   check('アプリ：設定に広告なしの残り時間', /残り 2[34]時間\d+分|残り 24時間0分/.test(await pn.locator('#ads-section').textContent()));
   await pn.evaluate(async () => (await import('./js/pages.js')).closeAllPages());

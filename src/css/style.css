@@ -477,3 +477,10 @@ html.banner-on .adfree-row { display: flex; justify-content: flex-end; padding: 
 .skin-item .state { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 700; color: var(--brand-text); }
 /* おみくじで出した店カードの中の「別の店を引く」（カードがおみくじのボタンを覆うため、カードの中からも引き直せる） */
 .omikuji-again { display: flex; justify-content: center; margin-top: 4px; }
+#toast.under-dialog { z-index: 55; } /* ダイアログ・シート（z-index 60）の暗い幕より下 */
+/* リワード広告の確認の画面：「広告を読み込んでいます…」 */
+.reward-loading { display: flex; align-items: center; gap: 8px; margin-top: 8px; color: var(--ink-sub); font-weight: 700; }
+.spinner { width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid var(--line); border-top-color: var(--brand-text); animation: rj-spin .8s linear infinite; }
+@keyframes rj-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }
+.row.sw-row { cursor: pointer; } /* 設定のスイッチの行は、行全体で切り替わる */

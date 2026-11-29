@@ -10,7 +10,7 @@ import { albumOn } from './record.js';
 import { mapDarkOn } from '../map.js';
 import { adFreeLeft } from '../reward-ui.js';
 
-const APP_VERSION = '1.0.7';
+const APP_VERSION = '1.0.8';
 const CONTACT = 'llciris0329@gmail.com';
 
 // ---------- 設定・このアプリについて（見出し＋行のリスト） ----------
@@ -21,7 +21,7 @@ export function openSettings() {
     const photos = state.records.flatMap(r => r.photos || []);
     const mb = photos.reduce((n, b) => n + (b.size || 0), 0) / 1048576;
     const meta = state.dataMeta || {};
-    const sw = (key, on, label, sub) => `<div class="row">${icon({ album: 'camera', mapDark: 'map' }[key] || 'soup')}<span class="v">${label}${sub ? `<br><span class="sub">${sub}</span>` : ''}</span><button type="button" class="switch" role="switch" data-switch="${key}" aria-checked="${on}" aria-label="${esc(label)}"></button></div>`;
+    const sw = (key, on, label, sub) => `<div class="row sw-row">${icon({ album: 'camera', mapDark: 'map' }[key] || 'soup')}<span class="v">${label}${sub ? `<br><span class="sub">${sub}</span>` : ''}</span><button type="button" class="switch" role="switch" data-switch="${key}" aria-checked="${on}" aria-label="${esc(label)}"></button></div>`;
     const hiddenList = Object.entries(state.hiddenShops).sort((a, b) => b[1].at - a[1].at);
     const privacyRow = ctx.native && ctx.native.privacyOptionsRequired() ? row('shield-check', '', '広告の同意をやり直す', { attrs: 'data-act="privacy-options"', chev: true }) : '';
     // 24時間広告なし（リワード広告。アプリの中だけ。Web 版はもともと広告が無いので出さない）
@@ -53,7 +53,9 @@ export function openSettings() {
       </div><p class="sub mt12">運営：LLC IRIS</p></section>`;
   };
   page.body.addEventListener('click', async e => {
-    const swb = e.target.closest('[data-switch]');
+    // スイッチは行全体を押しても切り替わる（右の丸だけでなく、文字の所も）
+    const swRow = e.target.closest('.row.sw-row');
+    const swb = e.target.closest('[data-switch]') || (swRow && swRow.querySelector('[data-switch]'));
     if (swb) {
       if (swb.dataset.switch === 'mapDark') {
         const on = !mapDarkOn();

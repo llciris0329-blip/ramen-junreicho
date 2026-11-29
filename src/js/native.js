@@ -176,11 +176,24 @@ export function initAds({ beforeConsentForm = () => Promise.resolve() } = {}) {
   })().catch(e => { console.warn('広告を準備できませんでした：', e && e.message); return false; });
   return ads.init;
 }
+// ---------- 全画面の広告（全画面広告・リワード広告）の共通の鍵 ----------
+// 読み込み〜表示〜閉じるまでの間は、新しく始めない（二重に読み込む・続けて2本出るのを防ぐ）
+let fullScreenBusy = false;
+async function withFullScreenLock(busyValue, run) {
+  if (fullScreenBusy) return busyValue;
+  fullScreenBusy = true;
+  try { return await run(); } finally { fullScreenBusy = false; }
+}
+export const fullScreenAdBusy = () => fullScreenBusy;
+export const showInterstitial = (canShow = () => true, onShowing = () => {}) => withFullScreenLock('skipped', () => showInterstitialOnce(canShow, onShowing));
+// リワード広告：実行中なら 'busy'
+export const showRewarded = () => withFullScreenLock('busy', () => showRewardedOnce());
+
 // ---------- リワード広告（見たらごほうび） ----------
 // 利用者が「広告を見る」を選んだときだけ呼ぶ。読み込んでから出す（先に読み込んでおかない。見るかどうかは利用者が決めるため）。
 // 戻り値：'rewarded'（最後まで見た＝onRewarded が届いた）／'dismissed'（途中で閉じた）／'unavailable'（通信なし・在庫なし・同意なしなど）
 // ごほうびは 'rewarded' のときだけ渡す（AdMob のポリシー）
-export async function showRewarded() {
+async function showRewardedOnce() {
   if (!(await withTimeout(initAds(), 8000).catch(() => false))) return 'unavailable';
   try { await withTimeout(AdMob.prepareRewardVideoAd({ adId: ADS.rewarded, isTesting: IS_TEST_ADS }), 15000); }
   catch (e) { console.warn('リワード広告を読み込めませんでした：', e && e.message); return 'unavailable'; }
@@ -233,7 +246,7 @@ export function preloadInterstitial() {
 // canShow：表示の直前に呼ぶ関数。false なら出さない（入力などを始めていたとき）
 // onShowing：出すと決めた直後（表示を頼む前）に呼ぶ関数。回数のリセットを先に保存するため
 //   （広告を出したままアプリを終了されると、閉じたときの処理が動かないので）
-export async function showInterstitial(canShow = () => true, onShowing = () => {}) {
+async function showInterstitialOnce(canShow, onShowing) {
   if (!canShow()) return 'skipped'; // 読み込んだ広告はそのまま次の機会に使う
   if (!inter.ready) { preloadInterstitial(); return 'unavailable'; }
   return new Promise(resolve => {

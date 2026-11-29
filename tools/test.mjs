@@ -215,7 +215,7 @@ await test('pages/record.js：全画面広告は表示の直前に画面を確�
   const n = fs.readFileSync(path.join(ROOT, 'src/js/native.js'), 'utf8');
   assert.ok((n.match(/if \(!canShow\(\)\)/g) || []).length >= 2, '最初と表示の直前で確かめる');
   // 1.0.4：先に読み込めていなければ待たずに出さない（保存のあと長く待たせない）
-  const fn = n.slice(n.indexOf('export async function showInterstitial'));
+  const fn = n.slice(n.indexOf('async function showInterstitialOnce'));
   assert.match(fn.slice(0, 400), /if \(!inter\.ready\) \{ preloadInterstitial\(\); return 'unavailable'; \}/);
   assert.ok(INTERSTITIAL_MAX_DELAY_MS <= 1600, '保存から1.6秒以内');
   assert.match(n, /const GAP = (1[6-9]|[2-9]\d);/, 'バナーの下のすき間は16px以上');
@@ -414,7 +414,7 @@ await test('営業時間（1.0.4）：「,」でつないだ足し算の決ま�
   assert.equal(closedAllDay('PH off', at(6, 12)), false, '読めない書き方は定休にしない');
 });
 await test('画面のコードに決まった見た目の style="" を書かない（ジャンル色など値で変わるものだけ）', () => {
-  const files = ['src/index.html', ...fs.readdirSync(path.join(ROOT, 'src/js')).filter(f => f.endsWith('.js')).map(f => `src/js/${f}`), ...fs.readdirSync(path.join(ROOT, 'src/js/pages')).filter(f => f.endsWith('.js') && !f.startsWith('._')).map(f => `src/js/pages/${f}`)];
+  const files = ['src/index.html', ...fs.readdirSync(path.join(ROOT, 'src/js')).filter(f => f.endsWith('.js')).map(f => `src/js/${f}`), ...fs.readdirSync(path.join(ROOT, 'src/js/pages')).filter(f => f.endsWith('.js') && !f.startsWith('._')).map(f => `src/js/pages/${f}`), ...fs.readdirSync(path.join(ROOT, 'src/js/screens')).filter(f => f.endsWith('.js') && !f.startsWith('._')).map(f => `src/js/screens/${f}`)];
   const bad = [];
   for (const f of files) for (const m of fs.readFileSync(path.join(ROOT, f), 'utf8').matchAll(/style="([^"]*)"/g)) if (!m[1].includes('${')) bad.push(`${f}: ${m[0]}`);
   assert.deepEqual(bad, []);
@@ -511,6 +511,22 @@ await test('きせかえ：番付カードの白い文字は、どの色（明�
     assert.ok(ratio('#FFFFFF', mix(c, 0, 0.22)) >= 4.5, `${key} ${c}：称号の札`);
   }
 });
+await test('1.0.8：ダイアログを開いたらお知らせを消す・リワードの読み込み中の表示と二重起動の防止', () => {
+  const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  const ui = read('src/js/ui.js');
+  assert.match(ui, /return new Promise\(resolve => \{\n\s*hideToast\(\);/, 'ダイアログ・シートを開いたらお知らせを消す');
+  assert.match(ui, /classList\.toggle\('under-dialog', dialogStack\.length > 0\)/, 'ダイアログ中のお知らせは幕の下');
+  assert.match(read('src/css/style.css'), /#toast\.under-dialog \{ z-index: 55; \}/);
+  const rw2 = read('src/js/reward-ui.js');
+  assert.match(rw2, /広告を読み込んでいます…/);
+  assert.match(rw2, /x\.disabled = true/, '読み込み中はボタンを押せない');
+  assert.match(rw2, /canClose: \(\) => !loading/, '読み込み中は閉じさせない');
+  assert.match(rw2, /if \(running\) return 'busy';/, '実行中は新しく始めない');
+  const n = read('src/js/native.js');
+  assert.match(n, /export const showInterstitial = \(canShow = \(\) => true, onShowing = \(\) => \{\}\) => withFullScreenLock\('skipped'/);
+  assert.match(n, /export const showRewarded = \(\) => withFullScreenLock\('busy'/, '全画面広告とリワードは共通の鍵');
+  assert.match(read('src/js/screens/omikuji.js'), /if \(r !== 'rewarded' && r !== 'unavailable'\) return;/, 'ほかの広告の途中なら、無料の引き直しも使わない');
+});
 await test('お知らせ（トースト）は押せる部品に重ねない', () => {
   const ui = fs.readFileSync(path.join(ROOT, 'src/js/ui.js'), 'utf8');
   assert.match(ui, /const TOAST_AVOID = '#shop-sheet, \.savebar, \.fab, \.bsheet';/);
@@ -521,7 +537,7 @@ await test('リワード：ごほうびは最後まで見たとき（onRewarded�
   assert.match(n, /'onRewardedVideoAdReward', \(\) => \{ rewarded = true; \}/);
   assert.match(n, /finish\(rewarded \? 'rewarded' : 'dismissed'\)/);
   const ui = fs.readFileSync(path.join(ROOT, 'src/js/reward-ui.js'), 'utf8');
-  assert.match(ui, /confirmDialog\(/, '見る前に何がもらえるかを見せて、見るかを選んでもらう');
+  assert.match(ui, /openDialog\(\{\s*title,\s*html: `<p>\$\{esc\(message\)\}<\/p>/, '見る前に何がもらえるかを見せて、見るかを選んでもらう');
   assert.match(ui, /if \(r !== 'rewarded'\) return false;/);
   assert.match(ui + fs.readFileSync(path.join(ROOT, 'src/js/app.js'), 'utf8'), /今は広告を用意できません/);
 });
@@ -630,7 +646,7 @@ await test('コードに秘密情報・CDN の読み込みが無い', () => {
 });
 
 await test('デザイン v2：紺の色・絵文字が画面のコードに残っていない／アイコンは同梱', () => {
-  const files = ['src/index.html', 'src/css/style.css', 'src/privacy.html', ...fs.readdirSync(path.join(ROOT, 'src/js')).filter(f => f.endsWith('.js') && !f.startsWith('._')).map(f => `src/js/${f}`), ...fs.readdirSync(path.join(ROOT, 'src/js/pages')).filter(f => f.endsWith('.js') && !f.startsWith('._')).map(f => `src/js/pages/${f}`)];
+  const files = ['src/index.html', 'src/css/style.css', 'src/privacy.html', ...fs.readdirSync(path.join(ROOT, 'src/js')).filter(f => f.endsWith('.js') && !f.startsWith('._')).map(f => `src/js/${f}`), ...fs.readdirSync(path.join(ROOT, 'src/js/pages')).filter(f => f.endsWith('.js') && !f.startsWith('._')).map(f => `src/js/pages/${f}`), ...fs.readdirSync(path.join(ROOT, 'src/js/screens')).filter(f => f.endsWith('.js') && !f.startsWith('._')).map(f => `src/js/screens/${f}`)];
   for (const f of files) {
     const t = fs.readFileSync(path.join(ROOT, f), 'utf8');
     assert.doesNotMatch(t, /1F3A5F|1E3A5F/i, `${f} に紺が残っている`);

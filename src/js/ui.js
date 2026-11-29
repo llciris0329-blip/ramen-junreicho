@@ -15,6 +15,14 @@ let toastTimer = null;
 const TOAST_AVOID = '#shop-sheet, .savebar, .fab, .bsheet';
 const TOAST_GAP = 8;
 let toastObserver = null;
+// ダイアログ・シートを開いたら、出ているお知らせは消す（ダイアログの文やボタンに重ねない）
+export function hideToast() {
+  const el = document.getElementById('toast');
+  if (!el) return;
+  el.classList.remove('show');
+  clearTimeout(toastTimer);
+  if (toastObserver) { toastObserver.disconnect(); toastObserver = null; }
+}
 function placeToast(el) {
   const vh = window.innerHeight;
   let top = vh;
@@ -32,7 +40,12 @@ export function toast(message, ms = 2500, { action, onAction } = {}) {
   el.innerHTML = `${icon('circle-check')}<span class="toast-text">${esc(message)}</span>${action ? `<button type="button" class="toast-action">${esc(action)}</button>` : ''}`;
   if (action) el.querySelector('.toast-action').addEventListener('click', () => { el.classList.remove('show'); onAction && onAction(); });
   placeToast(el);
+  // ダイアログ・シートを開いている間のお知らせは、ダイアログより下（暗い幕の下）に出す
+  el.classList.toggle('under-dialog', dialogStack.length > 0);
   el.classList.add('show');
+  // 店カードの中身を作り直した直後など、高さが変わる途中で置いたときのために、次の描画でも置き直す
+  requestAnimationFrame(() => placeToast(el));
+  setTimeout(() => placeToast(el), 200);
   // 出している間に店カードなどの高さが変わったら（中身の読み込みなど）、置き直す
   if (typeof ResizeObserver === 'function') {
     if (toastObserver) toastObserver.disconnect();
@@ -75,8 +88,10 @@ let onDialogChange = () => {};
 export const setDialogListener = f => { onDialogChange = f; };
 export const dialogOpen = () => dialogStack.length > 0;
 
-function openLayer({ title, html = '', buttons = [], onMount, sheet = false }) {
+// canClose：閉じてよいか（広告を読み込んでいる間などは、外側・×・戻るボタンで閉じさせない）
+function openLayer({ title, html = '', buttons = [], onMount, sheet = false, canClose = () => true }) {
   return new Promise(resolve => {
+    hideToast();
     const root = document.getElementById('dialog-root');
     const back = document.createElement('div');
     back.className = sheet ? 'sheet-backdrop' : 'dialog-backdrop';
@@ -85,7 +100,7 @@ function openLayer({ title, html = '', buttons = [], onMount, sheet = false }) {
       <div class="layer-body">${html}</div>
       ${buttons.length ? `<div class="btn-row">${buttons.map((b, i) => `<button type="button" class="btn ${b.cls || 'btn-outline'}" data-index="${i}">${b.icon ? icon(b.icon) : ''}${esc(b.label)}</button>`).join('')}</div>` : ''}
     </div>`;
-    const entry = { close: v => finish(v) };
+    const entry = { close: v => { if (canClose()) finish(v); } };
     const finish = value => {
       if (!back.isConnected) return;
       back.remove();
@@ -94,7 +109,7 @@ function openLayer({ title, html = '', buttons = [], onMount, sheet = false }) {
       resolve(value);
     };
     back.addEventListener('click', e => {
-      if (e.target === back || e.target.closest('[data-close]')) return finish(undefined); // 外側・× を押したら閉じる
+      if (e.target === back || e.target.closest('[data-close]')) { if (canClose()) finish(undefined); return; } // 外側・× を押したら閉じる
       const btn = e.target.closest('[data-index]');
       if (btn) return finish(buttons[Number(btn.dataset.index)].value);
       const v = e.target.closest('[data-value]');
