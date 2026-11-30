@@ -128,11 +128,25 @@ function applySpace() {
 const headerHeight = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h')) || 56;
 
 let bannerQueue = Promise.resolve();
+// バナーを「隠れている → 出す」ときの共通の決まり（QA 13回目 新中-1）：最後の指の操作から1秒以上たち、指が離れているときだけ出す。
+// app.js が setBannerShowGate で「あと何ミリ秒待つか」を返す関数を渡す（0 なら今出してよい）。待つときは、その時間のあとにもう一度確かめる
+let showGate = () => 0;
+let gateTimer = null;
+export function setBannerShowGate(fn) { showGate = fn; }
 function syncBanner() {
   bannerQueue = bannerQueue.then(async () => {
     if (!ads.ready) return;
     // バナーの位置：上の帯のすぐ下。地図の画面では、検索欄とジャンルの段の下（offset ＝ 段の下の端＋すき間）
     const margin = headerHeight() + ads.offset;
+    if (ads.want && !ads.shown) {
+      const wait = showGate();
+      if (wait > 0) {
+        clearTimeout(gateTimer);
+        gateTimer = setTimeout(syncBanner, wait);
+        applySpace();
+        return;
+      }
+    }
     if (ads.want && ads.created && ads.margin !== margin) {
       // 作ってあるバナーは、位置だけを変える（プラグインは同じ広告IDなら読み込み直さない）
       await AdMob.showBanner({ adId: ADS.banner, adSize: 'ADAPTIVE_BANNER', position: 'TOP_CENTER', margin, isTesting: IS_TEST_ADS });
@@ -157,12 +171,22 @@ function syncBanner() {
 // バナーを出したい（true）・隠したい（false）。広告の準備ができていなければ、できたときに合わせる
 // offset：上の帯の下の端からバナーの上の端までの高さ（地図の画面だけ。ほかの画面は 0）
 // reserve：隠している間も地図の上のすき間をあけたままにする（地図の画面で、ダイアログを開いている間など）
-export function setBannerWanted(want, { offset = 0, reserve = false } = {}) {
-  ads.want = !!want; ads.reserve = !!reserve;
+// eligible：ダイアログを閉じたら出す画面か（ダイアログの幕の「バナーの場所」を押しても閉じないようにするため）
+export function setBannerWanted(want, { offset = 0, reserve = false, eligible = want } = {}) {
+  ads.want = !!want; ads.reserve = !!reserve; ads.eligible = !!eligible;
   if (want || reserve) ads.offset = Math.max(0, Math.round(offset)); else ads.offset = 0;
   return syncBanner();
 }
 export const BANNER_GAP = GAP;
+// バナーの場所（画面の上からの位置。CSS の px）。まだ作っていない・24時間広告なしのときは null。
+// ダイアログ・シートの暗い幕のうち、この範囲を押しても閉じない（閉じた直後にそこへバナーが出るのを防ぐ）
+export function bannerZone() {
+  if (!ads.created || !ads.height || !ads.eligible) return null;
+  const bar = document.querySelector('.appbar');
+  const sat = bar ? Math.max(0, bar.getBoundingClientRect().height - headerHeight()) : 0; // ステータスバーの高さ（プラグインが margin に足す）
+  const top = sat + headerHeight() + ads.offset;
+  return { top: top - GAP, bottom: top + ads.height + GAP };
+}
 
 // 起動時に1回：同意（UMP）→ 広告の初期化。13歳以上向けのアプリとして扱う（子ども向けの扱いはしない）
 // beforeConsentForm：同意フォームを出す前に待つもの（初回の「現在地を使いますか？」と権限の確認が終わるまで。画面が重ならないように）。

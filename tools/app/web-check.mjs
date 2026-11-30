@@ -541,8 +541,8 @@ try {
     const fire = (ev, data) => (listeners[ev] || []).forEach(f => f(data));
     const admob = {
       requestConsentInfo: async () => ({ canRequestAds: true, status: 'NOT_REQUIRED', isConsentFormAvailable: false }),
-      initialize: async () => {}, showBanner: async o => { window.__mock.calls.push(['showBanner', o.margin]); setTimeout(() => fire('bannerAdSizeChanged', { height: 60 }), 50); },
-      hideBanner: async () => { window.__mock.calls.push(['hideBanner']); }, resumeBanner: async () => { window.__mock.calls.push(['resumeBanner']); },
+      initialize: async () => {}, showBanner: async o => { window.__mock.calls.push(['showBanner', o.margin, Date.now()]); setTimeout(() => fire('bannerAdSizeChanged', { height: 60 }), 50); },
+      hideBanner: async () => { window.__mock.calls.push(['hideBanner', null, Date.now()]); }, resumeBanner: async () => { window.__mock.calls.push(['resumeBanner', null, Date.now()]); },
       prepareRewardVideoAd: async o => { window.__mock.calls.push(['prepareReward', o.adId]); if (window.__mock.delay) await new Promise(r => setTimeout(r, window.__mock.delay)); if (window.__mock.reward === 'unavailable') throw new Error('no fill'); return {}; },
       showRewardVideoAd: async () => {
         window.__mock.calls.push(['showReward']);
@@ -656,6 +656,39 @@ try {
   await pn.getByRole('dialog').getByRole('button', { name: '広告を見て引き直す' }).click();
   await pn.waitForTimeout(500);
   check('アプリ：無料の引き直しは1日1回だけ', (await pn.evaluate(() => window.__toasts.join('｜'))).includes('また明日') && JSON.parse(await pn.evaluate(() => localStorage.getItem('rj.omikuji'))).draws === 2);
+  // 1.0.11（QA 13回目 新中-1）：どのダイアログ・シートでも、①バナーの場所の幕を押しても何も起きない ②閉じる操作から1秒以内にバナーが出ない
+  const layerCheck = async (name, open) => {
+    await open();
+    await pn.locator('#dialog-root > div').last().waitFor({ timeout: 8000 });
+    await pn.waitForTimeout(300);
+    const zone = await pn.evaluate(async () => { const n = await import('./js/native.js'); return n.bannerZone(); });
+    const before = await pn.evaluate(() => window.__mock.calls.length);
+    if (zone) {
+      await pn.mouse.click(5, Math.round((zone.top + zone.bottom) / 2));
+      await pn.waitForTimeout(400);
+      check(`アプリ：${name}：バナーの場所の幕を押しても閉じない・何も起きない`, (await pn.evaluate(() => document.querySelectorAll('#dialog-root > div').length)) === 1 && (await pn.evaluate(n => window.__mock.calls.length === n, before)));
+    } else check(`アプリ：${name}：バナーの場所がわかる`, false, 'bannerZone が null');
+    const closedAt = await pn.evaluate(() => Date.now()); // 画面の時計で測る
+    await pn.mouse.click(5, 12); // 幕の、バナーの場所でない所（上の端）を押して閉じる
+    await pn.waitForFunction(() => document.querySelectorAll('#dialog-root > div').length === 0, null, { timeout: 5000 });
+    await pn.waitForTimeout(700);
+    const early = await pn.evaluate(t => window.__mock.calls.filter(c => /showBanner|resumeBanner/.test(c[0]) && c[2] >= t && c[2] < t + 950), closedAt);
+    await pn.waitForTimeout(1200);
+    const shownLater = await pn.evaluate(() => document.documentElement.classList.contains('banner-on'));
+    check(`アプリ：${name}：閉じる操作から1秒以内にバナーが出ない（1秒あとには出る）`, early.length === 0 && shownLater, JSON.stringify(early));
+  };
+  await pn.evaluate(async () => { (await import('./js/pages.js')).closeAllPages(); window.__rj.showTab('map'); localStorage.removeItem('rj.adFreeUntil'); window.__rj.showTab('list'); window.__rj.showTab('map'); });
+  await pn.waitForTimeout(1500);
+  await layerCheck('絞り込みシート（地図）', () => pn.locator('#screen-map .filter-btn').click());
+  const unknownId = await pn.evaluate(() => window.__rj.state.shops.find(s => s.genre === 'unknown').id);
+  await layerCheck('ジャンルを付けるシート（地図の店カード）', async () => { await pn.evaluate(async id => { (await import('./js/pages.js')).fixGenreById(id); }, unknownId); });
+  await pn.evaluate(() => window.__rj.showTab('zukan'));
+  await pn.waitForTimeout(1500);
+  await layerCheck('きせかえのシート（図鑑）', () => pn.locator('[data-action="skins"]').click());
+  await pn.evaluate(() => window.__rj.showTab('list'));
+  await pn.waitForTimeout(1500);
+  await layerCheck('絞り込みシート（リスト）', () => pn.locator('#screen-list .filter-btn').click());
+  await layerCheck('確認のダイアログ（広告を24時間消す）', () => pn.locator('#screen-list .adfree-mini').click());
   await ctxN.close();
 
   // 16. 店のデータの最新版・起動の速さ・現在地を断る

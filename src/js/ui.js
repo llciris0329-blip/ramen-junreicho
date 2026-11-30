@@ -91,6 +91,9 @@ let onDialogChange = () => {};
 export const setDialogListener = f => { onDialogChange = f; };
 export const dialogOpen = () => dialogStack.length > 0;
 
+// 暗い幕を押して閉じるとき、この関数が true を返す位置（バナーの場所）では閉じない（app.js が渡す）
+let backdropGuard = () => false;
+export function setBackdropGuard(fn) { backdropGuard = fn; }
 // canClose：閉じてよいか（広告を読み込んでいる間などは、外側・×・戻るボタンで閉じさせない）
 function openLayer({ title, html = '', buttons = [], onMount, sheet = false, canClose = () => true }) {
   return new Promise(resolve => {
@@ -112,6 +115,7 @@ function openLayer({ title, html = '', buttons = [], onMount, sheet = false, can
       resolve(value);
     };
     back.addEventListener('click', e => {
+      if (e.target === back && backdropGuard(e.clientY)) return; // バナーの場所の幕は、押しても何も起きない
       if (e.target === back || e.target.closest('[data-close]')) { if (canClose()) finish(undefined); return; } // 外側・× を押したら閉じる
       const btn = e.target.closest('[data-index]');
       if (btn) return finish(buttons[Number(btn.dataset.index)].value);

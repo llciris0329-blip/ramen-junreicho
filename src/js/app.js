@@ -6,7 +6,7 @@ import { filterShops, sortByDistance, searchByName, activeFilterCount, DEFAULT_F
 import { openStatus, OPEN_LABEL, todayHoursJa, closedAllDay } from './hours.js';
 import { bannerWanted } from './ads-policy.js';
 import { state, saveFilter, loadShopData, loadPlaces, reloadUserData, checkRemoteShops } from './state.js';
-import { esc, icon, toast, shopGenreChips, genreDot, genreBadge, openDialog, openSheet, closeTopDialog, setDialogListener, dialogOpen, dateShort } from './ui.js';
+import { setBackdropGuard, esc, icon, toast, shopGenreChips, genreDot, genreBadge, openDialog, openSheet, closeTopDialog, setDialogListener, dialogOpen, dateShort } from './ui.js';
 import { createMap } from './map.js';
 import { initRewards, adFreeNow, offerAdFree, applySkins } from './reward-ui.js';
 import * as pages from './pages.js';
@@ -28,14 +28,29 @@ const ls = { get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch
 
 // ---------- 広告：いまの画面に合わせて上部バナーを出す／隠す ----------
 function topScreen() { return pages.topPageType() || currentTab; }
+let adFreeView = false; // いまの画面で「広告なし」として扱うか（タブを替えたとき・起動時に決め直す）
+// 指の操作：最後に触った時刻と、いま触れているか（バナーを出し直してよいかの判断に使う）
+const touch = { down: false, at: 0 };
+const BANNER_SHOW_DELAY_MS = 1000;
+for (const [ev, down] of [['pointerdown', true], ['pointerup', false], ['pointercancel', false]]) {
+  window.addEventListener(ev, () => { touch.down = down; touch.at = Date.now(); }, true);
+}
+// バナーを出し直すまで、あと何ミリ秒待つか（0 なら出してよい）。指が触れている間・最後の操作から1秒たつまでは出さない
+export function bannerShowWait(now = Date.now()) {
+  if (touch.down) return 250;
+  return Math.max(0, touch.at + BANNER_SHOW_DELAY_MS - now);
+}
 function updateBanner() {
   if (!native) return;
   const screen = topScreen();
   // 地図：バナーは検索欄とジャンルの段の下に、すき間をあけて置き、場所は常にあけておく（地図を動かさない）。
   // 店カードは地図の下、検索の候補はバナーの下から出すので重ならず、バナーはそのまま。ダイアログ・シートの間だけ隠す（場所はあけたまま）
-  const adFree = adFreeNow();
+  // 24時間広告なしが切れても、その場ではバナーを出さない（次にタブを替えたとき・次の起動から。QA 13回目 低-1）
+  if (adFreeNow()) adFreeView = true;
+  const adFree = adFreeView;
   const offset = screen === 'map' ? mapBannerOffset() : 0;
-  native.setBannerWanted(bannerWanted({ screen, dialogOpen: dialogOpen(), native: true, adFree }), { offset, reserve: screen === 'map' && !adFree });
+  const eligible = bannerWanted({ screen, native: true, adFree });
+  native.setBannerWanted(bannerWanted({ screen, dialogOpen: dialogOpen(), native: true, adFree }), { offset, reserve: screen === 'map' && !adFree, eligible });
 }
 function mapBannerOffset() {
   const head = document.querySelector('.appbar'), chips = document.querySelector('#screen-map [data-chips]');
@@ -84,6 +99,7 @@ async function askLocationOnce() {
 const TITLES = { map: 'らーめん巡礼帖', list: '近くのお店', records: 'わたしのラーメン帳', zukan: '制覇図鑑', omikuji: 'ラーメンおみくじ' };
 export function showTab(tab) {
   currentTab = tab;
+  adFreeView = adFreeNow();
   // きせかえの期限が切れていたら元に戻す（タブを替えるたびに確かめる）
   const eff = applySkins();
   if (mapView) mapView.setPinStyle(eff.pin);
@@ -433,6 +449,11 @@ async function start() {
   search.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); updateSuggest().then(() => pickSuggest(0)); } });
   document.addEventListener('pointerdown', e => { if (!e.target.closest('.search-row')) $('#map-suggest').hidden = true; });
   if (native) native.onBackButton(onBack); else setupWebBack();
+  if (native) {
+    native.setBannerShowGate(() => bannerShowWait());
+    // ダイアログ・シートの暗い幕のうち、バナーの場所は押しても閉じない（閉じた直後に、押した所へバナーが出るのを防ぐ）
+    setBackdropGuard(y => { const z = native.bannerZone(); return !!z && y >= z.top && y <= z.bottom; });
+  }
   if (native) {
     // バナーの分だけ地図が縮んだら、地図を合わせ直す
     window.addEventListener('rj-adspace', () => { if (mapView) requestAnimationFrame(() => mapView.resize()); });

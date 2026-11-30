@@ -567,6 +567,18 @@ await test('1.0.8：ダイアログを開いたらお知らせを消す・リワ
   assert.match(n, /export const showRewarded = \(\) => withFullScreenLock\('busy'/, '全画面広告とリワードは共通の鍵');
   assert.match(read('src/js/screens/omikuji.js'), /if \(r !== 'rewarded' && r !== 'unavailable'\) return;/, 'ほかの広告の途中なら、無料の引き直しも使わない');
 });
+await test('1.0.11（QA 13回目）：バナーを出し直すのは指の操作から1秒後・幕のバナーの場所は押しても閉じない・広告なしが切れてもその場で出さない', () => {
+  const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  const n = read('src/js/native.js'), app = read('src/js/app.js'), ui = read('src/js/ui.js');
+  assert.match(n, /if \(ads\.want && !ads\.shown\) \{\n\s*const wait = showGate\(\);/, '出す前に必ず共通の決まりを通す');
+  assert.equal((n.match(/AdMob\.resumeBanner\(\)|AdMob\.showBanner\(/g) || []).length, 4, 'バナーを出す呼び出しは syncBanner の中だけ');
+  assert.ok(n.indexOf('const wait = showGate()') < n.indexOf('await AdMob.resumeBanner()'), '決まりを通してから出す');
+  assert.match(app, /const BANNER_SHOW_DELAY_MS = 1000;/);
+  assert.match(app, /if \(touch\.down\) return 250;/, '指が触れている間は出さない');
+  assert.match(ui, /if \(e\.target === back && backdropGuard\(e\.clientY\)\) return;/, 'バナーの場所の幕は押しても何も起きない');
+  assert.match(app, /adFreeView = adFreeNow\(\);/, 'タブを替えたときに広告なしを決め直す');
+  assert.match(app, /if \(adFreeNow\(\)\) adFreeView = true;/, '広告なしを始めたら、すぐ隠す（切れたときだけ次のタブまで待つ）');
+});
 await test('1.0.10（QA 12回目）：地図のバナーの場所はあけたまま・きせかえの残りは合計を超えない・都道府県のタイルの文字', () => {
   const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
   const n = read('src/js/native.js');
