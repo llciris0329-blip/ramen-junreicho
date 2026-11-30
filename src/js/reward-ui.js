@@ -91,7 +91,7 @@ export async function offerSkin(skin) {
   if (r !== 'rewarded') return false;
   write('rj.skins', grantSkin(skinState(), skin.key, Date.now()));
   changed();
-  toast(active ? `${quoted(skin.label)}を${SKIN_DAYS}日のばしました` : `${quoted(skin.label)}を${SKIN_DAYS}日使えます`);
+  toast(active ? `${quoted(skin.label)}を${SKIN_DAYS}日のばしました` : `${quoted(skin.label)}を${SKIN_DAYS}日使えます`, 2500, { top: true });
   return true;
 }
 export const skinLabel = key => (SKIN_BY_KEY[key] || {}).label || '';

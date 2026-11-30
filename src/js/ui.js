@@ -24,6 +24,7 @@ export function hideToast() {
   if (toastObserver) { toastObserver.disconnect(); toastObserver = null; }
 }
 function placeToast(el) {
+  if (el.classList.contains('at-top')) { el.style.bottom = ''; return; }
   const vh = window.innerHeight;
   let top = vh;
   for (const e of document.querySelectorAll(TOAST_AVOID)) {
@@ -35,10 +36,12 @@ function placeToast(el) {
   // 下に避けるものが無ければ、CSS の位置（下のタブの上）のまま
   el.style.bottom = top < vh ? `${Math.round(vh - top + TOAST_GAP)}px` : '';
 }
-export function toast(message, ms = 2500, { action, onAction } = {}) {
+// top：上の帯のすぐ下に出す（画面の中身が押せる部品で埋まっていて、下に出すと重なるとき。例：図鑑でのきせかえの受け取り）
+export function toast(message, ms = 2500, { action, onAction, top = false } = {}) {
   const el = document.getElementById('toast');
   el.innerHTML = `${icon('circle-check')}<span class="toast-text">${esc(message)}</span>${action ? `<button type="button" class="toast-action">${esc(action)}</button>` : ''}`;
   if (action) el.querySelector('.toast-action').addEventListener('click', () => { el.classList.remove('show'); onAction && onAction(); });
+  el.classList.toggle('at-top', top);
   placeToast(el);
   // ダイアログ・シートを開いている間のお知らせは、ダイアログより下（暗い幕の下）に出す
   el.classList.toggle('under-dialog', dialogStack.length > 0);

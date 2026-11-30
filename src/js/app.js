@@ -31,10 +31,11 @@ function topScreen() { return pages.topPageType() || currentTab; }
 function updateBanner() {
   if (!native) return;
   const screen = topScreen();
-  // 地図：店カード・検索の候補が出ている間は隠す。バナーは検索欄とジャンルの段の下に、すき間をあけて置く
-  const mapOverlay = screen === 'map' && (!$('#shop-sheet').hidden || !$('#map-suggest').hidden);
+  // 地図：バナーは検索欄とジャンルの段の下に、すき間をあけて置き、場所は常にあけておく（地図を動かさない）。
+  // 店カードは地図の下、検索の候補はバナーの下から出すので重ならず、バナーはそのまま。ダイアログ・シートの間だけ隠す（場所はあけたまま）
+  const adFree = adFreeNow();
   const offset = screen === 'map' ? mapBannerOffset() : 0;
-  native.setBannerWanted(bannerWanted({ screen, dialogOpen: dialogOpen(), native: true, adFree: adFreeNow(), mapOverlay }), { offset });
+  native.setBannerWanted(bannerWanted({ screen, dialogOpen: dialogOpen(), native: true, adFree }), { offset, reserve: screen === 'map' && !adFree });
 }
 function mapBannerOffset() {
   const head = document.querySelector('.appbar'), chips = document.querySelector('#screen-map [data-chips]');
@@ -280,6 +281,9 @@ async function updateSuggest() {
     ? items.map((it, i) => `<li><button type="button" data-suggest="${i}"><span class="kind">${esc(it.kind)}</span><span class="sug-name">${esc(it.name)}</span><span class="sug-sub">${esc(it.sub)}</span></button></li>`).join('')
     : `<li class="empty"><h3>「${esc(q)}」は見つかりませんでした</h3><p>店名の一部や、駅名・地名でも探せます</p><button type="button" class="btn btn-outline" data-action="add-shop">自分で店を追加する</button></li>`;
   box._items = items;
+  // 地図のバナーの場所をあけているときは、候補をバナーの下（地図の上の端）から出す（バナーに重ねない）
+  const adMap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ad-map')) || 0;
+  box.style.top = adMap ? `${Math.round($('.mapwrap').getBoundingClientRect().top - $('#screen-map .search-row').getBoundingClientRect().top)}px` : '';
   box.hidden = false;
 }
 function pickSuggest(i) {
@@ -378,7 +382,8 @@ export function openRoute(shop) {
 function onSkinChange() {
   const eff = applySkins();
   if (mapView) mapView.setPinStyle(eff.pin);
-  if (currentTab === 'zukan') renderZukan();
+  // 図鑑はいちばん上（番付のカード）を見せる。受け取りのお知らせは上の帯の下に出し、番付のカード（押す所が無い）の上に重ねる
+  if (currentTab === 'zukan') { renderZukan(); $('#screen-zukan').scrollTop = 0; }
   if (currentTab === 'records') renderRecords();
   if (currentTab === 'omikuji') renderOmikuji();
   pages.refreshOpenPages();
@@ -429,9 +434,7 @@ async function start() {
   document.addEventListener('pointerdown', e => { if (!e.target.closest('.search-row')) $('#map-suggest').hidden = true; });
   if (native) native.onBackButton(onBack); else setupWebBack();
   if (native) {
-    // 店カード・検索の候補を開いた／閉じたら、地図のバナーを隠す／出す。バナーの分だけ地図が縮んだら、地図を合わせ直す
-    const mo = new MutationObserver(updateBanner);
-    for (const el of [$('#shop-sheet'), $('#map-suggest')]) mo.observe(el, { attributes: true, attributeFilter: ['hidden'] });
+    // バナーの分だけ地図が縮んだら、地図を合わせ直す
     window.addEventListener('rj-adspace', () => { if (mapView) requestAnimationFrame(() => mapView.resize()); });
   }
   // プライバシーポリシー（アプリの中の枠）からの「このリンクを開いて」

@@ -110,14 +110,17 @@ function consentDebugOptions() {
 }
 
 const GAP = 16; // バナーの下と画面の中身のすき間（16px 以上あける。誤タップを防ぐ）
-const ads = { init: null, ready: false, want: false, offset: 0, margin: null, shown: false, created: false, height: 0, privacyRequired: false, counts: { banner: 0, interstitial: 0 } };
+const ads = { init: null, ready: false, want: false, offset: 0, reserve: false, margin: null, shown: false, created: false, height: 0, privacyRequired: false, counts: { banner: 0, interstitial: 0 } };
 // バナーの高さぶん、画面の上をあける（style.css の --ad-top）
-// 地図の画面（offset > 0）は、バナーを検索欄とジャンルの段の下に置くので、地図の上にバナーの高さ＋上下のすき間をあける（--ad-map）
+// 地図の画面（offset > 0）は、バナーを検索欄とジャンルの段の下に置くので、地図の上にバナーの高さ＋上下のすき間をあける（--ad-map）。
+// 地図のすき間は、ダイアログなどでバナーを隠している間もあけたままにする（reserve）。出し入れのたびに地図が上下に動き、
+// 直前まで地図があった所にバナーが出ると、誤タップを誘うため（QA 12回目 中-1）
 function applySpace() {
   const on = ads.shown && ads.height > 0;
-  const onMap = on && ads.offset > 0;
+  const onMap = ads.offset > 0;
+  const keepMap = onMap && ads.height > 0 && (on || ads.reserve);
   document.documentElement.style.setProperty('--ad-top', `${on && !onMap ? ads.height + GAP : 0}px`);
-  document.documentElement.style.setProperty('--ad-map', `${onMap ? ads.height + GAP * 2 : 0}px`);
+  document.documentElement.style.setProperty('--ad-map', `${keepMap ? ads.height + GAP * 2 : 0}px`);
   document.documentElement.classList.toggle('banner-on', on); // バナーの近くの「広告を24時間消す」を出す
   window.dispatchEvent(new Event('rj-adspace')); // 地図の大きさを合わせ直す
 }
@@ -153,7 +156,12 @@ function syncBanner() {
 }
 // バナーを出したい（true）・隠したい（false）。広告の準備ができていなければ、できたときに合わせる
 // offset：上の帯の下の端からバナーの上の端までの高さ（地図の画面だけ。ほかの画面は 0）
-export function setBannerWanted(want, { offset = 0 } = {}) { ads.want = !!want; if (want) ads.offset = Math.max(0, Math.round(offset)); return syncBanner(); }
+// reserve：隠している間も地図の上のすき間をあけたままにする（地図の画面で、ダイアログを開いている間など）
+export function setBannerWanted(want, { offset = 0, reserve = false } = {}) {
+  ads.want = !!want; ads.reserve = !!reserve;
+  if (want || reserve) ads.offset = Math.max(0, Math.round(offset)); else ads.offset = 0;
+  return syncBanner();
+}
 export const BANNER_GAP = GAP;
 
 // 起動時に1回：同意（UMP）→ 広告の初期化。13歳以上向けのアプリとして扱う（子ども向けの扱いはしない）

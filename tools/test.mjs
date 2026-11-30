@@ -172,7 +172,7 @@ await test('集計とバッジ', () => {
 await test('上部バナー：出す画面・出さない画面', () => {
   for (const screen of ['map', 'list', 'records', 'zukan', 'shop']) assert.equal(bannerWanted({ screen }), true, screen);
   // 1.0.9：地図にもバナー。ただし店カード・検索の候補が出ている間は隠す（地図の操作部品に重ねない）
-  assert.equal(bannerWanted({ screen: 'map', mapOverlay: true }), false, '店カード・候補の間は隠す');
+  assert.equal(bannerWanted({ screen: 'map', dialogOpen: true }), false, '絞り込みシートなどの間は隠す（場所はあけたまま）');
   assert.equal(bannerWanted({ screen: 'map', adFree: true }), false, '24時間広告なしの間は出さない');
   for (const screen of ['omikuji', 'record-edit', 'shop-pick', 'shop-add', 'settings', 'consent', null]) assert.equal(bannerWanted({ screen }), false, String(screen));
   assert.equal(bannerWanted({ screen: 'list', dialogOpen: true }), false, 'ダイアログ中は隠す');
@@ -566,6 +566,28 @@ await test('1.0.8：ダイアログを開いたらお知らせを消す・リワ
   assert.match(n, /export const showInterstitial = \(canShow = \(\) => true, onShowing = \(\) => \{\}\) => withFullScreenLock\('skipped'/);
   assert.match(n, /export const showRewarded = \(\) => withFullScreenLock\('busy'/, '全画面広告とリワードは共通の鍵');
   assert.match(read('src/js/screens/omikuji.js'), /if \(r !== 'rewarded' && r !== 'unavailable'\) return;/, 'ほかの広告の途中なら、無料の引き直しも使わない');
+});
+await test('1.0.10（QA 12回目）：地図のバナーの場所はあけたまま・きせかえの残りは合計を超えない・都道府県のタイルの文字', () => {
+  const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  const n = read('src/js/native.js');
+  assert.match(n, /const keepMap = onMap && ads\.height > 0 && \(on \|\| ads\.reserve\);/, '隠している間も地図のすき間はあけたまま');
+  assert.ok(!/MutationObserver\(updateBanner\)/.test(read('src/js/app.js')), '店カード・候補の出し入れでバナーを出し入れしない');
+  assert.equal(bannerWanted({ screen: 'map' }), true, '店カードがあっても地図のバナーは出したまま（重ならない配置）');
+  // きせかえの残り：端末の日付を戻しても、もらった分の合計を超えない
+  const D = 24 * 3600 * 1000, t = Date.UTC(2026, 11, 1);
+  let st = rw.grantSkin(null, 'theme-ai', t);
+  assert.equal(rw.skinDaysLeft(st, 'theme-ai', t - 365 * D), 30, '1年戻しても あと30日まで');
+  st = rw.grantSkin(st, 'theme-ai', t + 5 * D);
+  assert.equal(rw.skinDaysLeft(st, 'theme-ai', t + 5 * D), 55);
+  assert.equal(rw.skinDaysLeft(st, 'theme-ai', t - 365 * D), 60, '2回もらったら合計60日まで');
+  assert.equal(rw.skinDaysLeft(rw.normalizeSkins({ v: 2, owned: { 'pin-hata': { until: t + 400 * D } }, selected: {} }), 'pin-hata', t), 30, '合計の無い古い形は30日まで');
+  // 都道府県のタイル（行った所）の文字
+  const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const css = read('src/css/style.css');
+  const m = /\.pref-tile\.done \{ background: var\(--accent\); color: (#\w{6});/.exec(css);
+  assert.ok(m && ratio(m[1], '#E8862A') >= 4.5, m && ratio(m[1], '#E8862A').toFixed(2));
+  assert.match(read('src/js/reward-ui.js'), /\{ top: true \}/, 'きせかえのお知らせは上の帯の下（図鑑のカードに重ねない）');
 });
 await test('1.0.9：バッジの上限（杯数は65,700杯まで・店は10,000店まで）・まだの段は畳む・番付は変えない', () => {
   const keys = BADGES.map(b => b.key);

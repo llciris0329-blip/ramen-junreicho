@@ -112,7 +112,8 @@ export const SKINS = [
 export const SKIN_BY_KEY = Object.fromEntries(SKINS.map(s => [s.key, s]));
 export const LEGACY_SKINS = ['kin', 'ai', 'matcha', 'sakura', 'sumi', 'yuzu']; // 1.0.6〜1.0.8 の「ずっと使える」番付
 export const skinsOf = cat => SKINS.filter(s => s.cat === cat && s.key !== 'default');
-// 状態（v2）：{ v: 2, owned: { key: { perm: true } | { until: ミリ秒 } }, selected: { theme: key, pin: key, ... } }
+// 状態（v2）：{ v: 2, owned: { key: { perm: true } | { until: ミリ秒, total: もらった日数の合計（ミリ秒） } }, selected: { theme: key, pin: key, ... } }
+// 残りは「もらった分の合計」を超えない（端末の日付を戻しても増えない。24時間広告なしと同じ考え方。QA 12回目 低-2）
 // 古い形（v1：{ unlocked: [...], selected: 'kin' }）も読む。開けていた番付はずっと使える（perm）
 export function normalizeSkins(st) {
   const out = { v: 2, owned: {}, selected: {} };
@@ -125,7 +126,7 @@ export function normalizeSkins(st) {
     for (const [k, v] of Object.entries(st.owned)) {
       if (!SKIN_BY_KEY[k] || k === 'default' || !v) continue;
       if (v.perm === true && LEGACY_SKINS.includes(k)) out.owned[k] = { perm: true }; // ずっと使えるのは古い6種だけ
-      else if (Number.isFinite(v.until)) out.owned[k] = { until: v.until };
+      else if (Number.isFinite(v.until)) out.owned[k] = { until: v.until, total: Number.isFinite(v.total) && v.total > 0 ? v.total : SKIN_DAYS * DAY_MS };
     }
   }
   if (st && st.selected && typeof st.selected === 'object') {
@@ -134,17 +135,20 @@ export function normalizeSkins(st) {
   return out;
 }
 // 使えるか（ずっと使える／期限内）
+// 期限：残りが「もらった分の合計」より長ければ、合計までに縮める
+const untilOf = (o, now) => Math.min(o.until, now + o.total);
 export function skinActive(st, key, now) {
   if (key === 'default') return true;
   const o = normalizeSkins(st).owned[key];
-  return !!o && (o.perm || now < o.until);
+  return !!o && (o.perm || now < untilOf(o, now));
 }
 // 残りの日数（ずっと使えるものは Infinity、使えないものは 0）
 export function skinDaysLeft(st, key, now) {
   const o = normalizeSkins(st).owned[key];
   if (!o) return 0;
   if (o.perm) return Infinity;
-  return now < o.until ? Math.ceil((o.until - now) / DAY_MS) : 0;
+  const until = untilOf(o, now);
+  return now < until ? Math.ceil((until - now) / DAY_MS) : 0;
 }
 // いま使っているもの（カテゴリ → key。選んでいない・期限が切れたものは 'default'＝元の見た目）
 export function effectiveSkins(st, now) {
@@ -159,7 +163,10 @@ export function grantSkin(st, key, now) {
   const sk = SKIN_BY_KEY[key];
   if (!sk || key === 'default') return s;
   const o = s.owned[key];
-  if (!(o && o.perm)) s.owned[key] = { until: Math.max(now, o && Number.isFinite(o.until) ? o.until : now) + SKIN_DAYS * DAY_MS };
+  if (!(o && o.perm)) {
+    const base = o && Number.isFinite(o.until) ? Math.max(now, untilOf(o, now)) : now;
+    s.owned[key] = { until: base + SKIN_DAYS * DAY_MS, total: (o && o.total ? o.total : 0) + SKIN_DAYS * DAY_MS };
+  }
   s.selected[sk.cat] = key;
   return s;
 }

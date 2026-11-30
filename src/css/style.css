@@ -286,7 +286,7 @@ main { position: fixed; top: calc(var(--header-h) + var(--sat)); bottom: calc(va
 .genre-card.locked .gcount { color: var(--ink-sub); font-weight: 500; }
 .pref-map { display: grid; grid-template-columns: repeat(13, minmax(26px, 1fr)); gap: 3px; margin: 8px 0; overflow-x: auto; }
 .pref-tile { min-height: 28px; aspect-ratio: 1; border-radius: 6px; background: var(--surface-2); color: var(--ink-sub); font-size: 13px; line-height: 1; display: flex; align-items: center; justify-content: center; text-align: center; overflow: hidden; white-space: nowrap; letter-spacing: -.05em; }
-.pref-tile.done { background: var(--accent); color: #fff; font-weight: 700; }
+.pref-tile.done { background: var(--accent); color: #2A211C; font-weight: 700; } /* 橙の地に濃い文字（コントラスト 5.9。白だと 2.7） */
 .pref-top { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
 .pref-top li { display: flex; justify-content: space-between; border-bottom: 1px dashed var(--line); padding: 4px 0; }
 .badge-grid { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -556,3 +556,6 @@ html.frame-sumi .rec-photo { outline: 5px solid #2A2523; outline-offset: -5px; }
 .badge-fold { margin-top: 8px; }
 .badge-fold summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--brand-text); font-weight: 700; }
 .badge-fold .badge-grid { margin-top: 4px; }
+/* お知らせを上の帯の下に出すとき（図鑑のきせかえの受け取り。番付のカードの上） */
+#toast.at-top { top: calc(var(--header-h) + var(--sat) + var(--ad-top) + 12px); bottom: auto; transform: translateY(-12px); }
+#toast.at-top.show { transform: translateY(0); }
