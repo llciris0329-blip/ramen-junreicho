@@ -689,6 +689,46 @@ try {
   await pn.waitForTimeout(1500);
   await layerCheck('絞り込みシート（リスト）', () => pn.locator('#screen-list .filter-btn').click());
   await layerCheck('確認のダイアログ（広告を24時間消す）', () => pn.locator('#screen-list .adfree-mini').click());
+  // 1.0.12（QA 14回目）：バナーを出す画面すべてで、タブの切り替え・シート/ダイアログを閉じる・保存して戻る、のどの直後でも、0〜1.6秒の間に中身の位置が動かない
+  const stable = async (name, sel, action) => {
+    await pn.evaluate(s2 => {
+      window.__pos = [];
+      const t0 = performance.now();
+      const tick = () => { const el = document.querySelector(s2); if (el && el.offsetParent !== null) { const r = el.getBoundingClientRect(); if (r.height) { window.__pos.push(Math.round(r.top * 10) / 10); (window.__posDbg = window.__posDbg || []).push([Math.round(r.top), getComputedStyle(document.documentElement).getPropertyValue('--ad-map'), getComputedStyle(document.documentElement).getPropertyValue('--ad-top'), document.documentElement.className]); } } if (performance.now() - t0 < 1900) setTimeout(tick, 40); };
+      tick();
+    }, sel);
+    await action();
+    await pn.waitForTimeout(1900);
+    const pos = await pn.evaluate(() => window.__pos);
+    const after = pos.slice(Math.max(0, pos.length - 38)); // 動作のあと（最後の約1.6秒）
+    check(`アプリ：${name}：0〜1.6秒の間に中身の位置が動かない`, after.length > 5 && Math.max(...after) === Math.min(...after), `${Math.min(...after)}〜${Math.max(...after)}px（${after.length}回）` + (Math.max(...after) !== Math.min(...after) ? JSON.stringify(await pn.evaluate(() => [...new Set((window.__posDbg || []).map(x => JSON.stringify(x)))].slice(-4))) : ''));
+    await pn.evaluate(() => { window.__posDbg = []; });
+  };
+  await pn.evaluate(async () => { (await import('./js/pages.js')).closeAllPages(); window.__rj.showTab('map'); });
+  await pn.waitForTimeout(1500);
+  for (const [tab, sel] of [['list', '#screen-list .search-row'], ['records', '#records > *'], ['zukan', '#zukan .rank-card'], ['map', '.mapwrap']]) {
+    await stable(`タブ「${tab}」に替えた直後`, sel, () => pn.locator(`.tabs [data-tab="${tab}"]`).click());
+  }
+  await stable('地図：絞り込みシートを閉じた直後', '.mapwrap', async () => { await pn.locator('#screen-map .filter-btn').click(); await pn.locator('.bsheet').waitFor(); await pn.waitForTimeout(300); await pn.locator('.bsheet [data-close]').click(); });
+  await pn.locator('.tabs [data-tab="list"]').click();
+  await pn.waitForTimeout(1500);
+  await stable('リスト：絞り込みシートを閉じた直後', '#screen-list .search-row', async () => { await pn.locator('#screen-list .filter-btn').click(); await pn.locator('.bsheet').waitFor(); await pn.waitForTimeout(300); await pn.mouse.click(5, 12); });
+  await pn.locator('.tabs [data-tab="zukan"]').click();
+  await pn.waitForTimeout(1500);
+  await stable('図鑑：きせかえのシートを閉じた直後', '#zukan .rank-card', async () => { await pn.locator('[data-action="skins"]').click(); await pn.locator('.bsheet').waitFor(); await pn.waitForTimeout(300); await pn.locator('.bsheet [data-close]').click(); });
+  const sid = await pn.evaluate(() => window.__rj.state.shops[1].id);
+  await pn.evaluate(async id => (await import('./js/pages.js')).openShop(id), sid);
+  await pn.waitForTimeout(1500);
+  await stable('店の詳細：確認のダイアログを閉じた直後', '.page[data-page="shop"] .page-body', async () => { await pn.locator('.page[data-page="shop"] [data-action="hide-shop"]').click(); await pn.getByRole('dialog').waitFor(); await pn.waitForTimeout(300); await pn.getByRole('dialog').getByRole('button', { name: 'やめる' }).click(); });
+  await pn.evaluate(async () => (await import('./js/pages.js')).closeAllPages());
+  await pn.locator('.tabs [data-tab="records"]').click();
+  await pn.waitForTimeout(1500);
+  await stable('記録一覧：記録を保存して戻った直後', '#records > *', async () => {
+    await pn.evaluate(async id => (await import('./js/pages.js')).openRecordEdit({ shopId: id }), sid);
+    await pn.locator('.page[data-page="record-edit"] [data-star="3"]').click();
+    await pn.locator('[data-save]').click();
+    await pn.locator('.page[data-page="record-edit"]').waitFor({ state: 'detached', timeout: 8000 });
+  });
   await ctxN.close();
 
   // 16. 店のデータの最新版・起動の速さ・現在地を断る

@@ -110,20 +110,26 @@ function consentDebugOptions() {
 }
 
 const GAP = 16; // バナーの下と画面の中身のすき間（16px 以上あける。誤タップを防ぐ）
-const ads = { init: null, ready: false, want: false, offset: 0, reserve: false, margin: null, shown: false, created: false, height: 0, privacyRequired: false, counts: { banner: 0, interstitial: 0 } };
+const ads = { init: null, ready: false, want: false, offset: 0, reserveOn: false, failed: false, margin: null, shown: false, created: false, height: 0, privacyRequired: false, counts: { banner: 0, interstitial: 0 } };
 // バナーの高さぶん、画面の上をあける（style.css の --ad-top）
-// 地図の画面（offset > 0）は、バナーを検索欄とジャンルの段の下に置くので、地図の上にバナーの高さ＋上下のすき間をあける（--ad-map）。
-// 地図のすき間は、ダイアログなどでバナーを隠している間もあけたままにする（reserve）。出し入れのたびに地図が上下に動き、
-// 直前まで地図があった所にバナーが出ると、誤タップを誘うため（QA 12回目 中-1）
+// バナーの場所は、バナーを出す画面すべてで常にあけておく（1.0.12。QA 14回目）。隠している間・待っている間・読み込む前も、
+// 中身の位置は変えない。あけるかどうか（reserveOn）は、app.js がタブを替えたとき・起動時にだけ決め直す（24時間広告なしの開始・終了など）。
+//   --ad-top：リスト・記録一覧・図鑑・店の詳細の上にあける高さ（バナー＋下のすき間）。バナーを出さない画面の CSS は使わない
+//   --ad-map：地図の上（検索欄とジャンルの段の下）にあける高さ（上のすき間＋バナー＋下のすき間）
+// 高さは、読み込む前は画面の幅から見積もり（アダプティブバナーの高さ）、届いたらその高さ（起動直後に1回だけ変わることがある）
+const estimateBannerHeight = () => Math.max(50, Math.min(90, Math.round(window.innerWidth * 50 / 320)));
 function applySpace() {
   const on = ads.shown && ads.height > 0;
-  const onMap = ads.offset > 0;
-  const keepMap = onMap && ads.height > 0 && (on || ads.reserve);
-  document.documentElement.style.setProperty('--ad-top', `${on && !onMap ? ads.height + GAP : 0}px`);
-  document.documentElement.style.setProperty('--ad-map', `${keepMap ? ads.height + GAP * 2 : 0}px`);
-  document.documentElement.classList.toggle('banner-on', on); // バナーの近くの「広告を24時間消す」を出す
+  const h = ads.height || estimateBannerHeight();
+  document.documentElement.style.setProperty('--ad-top', `${ads.reserveOn ? h + GAP : 0}px`);
+  document.documentElement.style.setProperty('--ad-map', `${ads.reserveOn ? h + GAP * 2 : 0}px`);
+  document.documentElement.classList.toggle('banner-on', on); // バナーの近くの「広告を24時間消す」を押せるようにする
+  document.documentElement.classList.toggle('ad-reserved', !!ads.reserveOn); // その行の場所も、あけている間は取っておく（中身を動かさない）
   window.dispatchEvent(new Event('rj-adspace')); // 地図の大きさを合わせ直す
 }
+// バナーの場所をあけるか（タブを替えたとき・起動時にだけ呼ぶ）
+export function setBannerReserve(on) { ads.reserveOn = !!on; applySpace(); }
+export const adsUnavailable = () => ads.failed === true;
 // バナーの位置：上の帯（--header-h）のすぐ下。ステータスバーの高さはプラグインが足す
 const headerHeight = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h')) || 56;
 
@@ -170,11 +176,10 @@ function syncBanner() {
 }
 // バナーを出したい（true）・隠したい（false）。広告の準備ができていなければ、できたときに合わせる
 // offset：上の帯の下の端からバナーの上の端までの高さ（地図の画面だけ。ほかの画面は 0）
-// reserve：隠している間も地図の上のすき間をあけたままにする（地図の画面で、ダイアログを開いている間など）
 // eligible：ダイアログを閉じたら出す画面か（ダイアログの幕の「バナーの場所」を押しても閉じないようにするため）
-export function setBannerWanted(want, { offset = 0, reserve = false, eligible = want } = {}) {
-  ads.want = !!want; ads.reserve = !!reserve; ads.eligible = !!eligible;
-  if (want || reserve) ads.offset = Math.max(0, Math.round(offset)); else ads.offset = 0;
+export function setBannerWanted(want, { offset = 0, eligible = want } = {}) {
+  ads.want = !!want; ads.eligible = !!eligible;
+  ads.offset = Math.max(0, Math.round(offset));
   return syncBanner();
 }
 export const BANNER_GAP = GAP;
@@ -208,7 +213,7 @@ export function initAds({ beforeConsentForm = () => Promise.resolve() } = {}) {
       // 地域によっては、同意をあとから変えられる入口（プライバシー設定）をアプリに置く必要がある（設定の画面に出す）
       ads.privacyRequired = info.privacyOptionsRequirementStatus === 'REQUIRED';
     } catch (e) { console.warn('広告の同意情報を取得できませんでした：', e && e.message); }
-    if (!canRequest) return false;
+    if (!canRequest) { ads.failed = true; return false; }
     await AdMob.initialize({ initializeForTesting: false, tagForChildDirectedTreatment: false, tagForUnderAgeOfConsent: false });
     AdMob.addListener('bannerAdSizeChanged', s => {
       const h = Math.max(0, Number(s && s.height) || 0);
@@ -219,7 +224,7 @@ export function initAds({ beforeConsentForm = () => Promise.resolve() } = {}) {
     ads.ready = true;
     syncBanner();
     return true;
-  })().catch(e => { console.warn('広告を準備できませんでした：', e && e.message); return false; });
+  })().catch(e => { console.warn('広告を準備できませんでした：', e && e.message); ads.failed = true; return false; });
   return ads.init;
 }
 // ---------- 全画面の広告（全画面広告・リワード広告）の共通の鍵 ----------

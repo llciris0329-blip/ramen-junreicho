@@ -298,7 +298,7 @@ main { position: fixed; top: calc(var(--header-h) + var(--sat)); bottom: calc(va
 
 /* ---------- 重ねるページ ---------- */
 .page { position: fixed; inset: 0; z-index: 40; background: var(--bg); }
-.page-scroll { position: absolute; left: 0; right: 0; bottom: 0; top: calc(var(--header-h) + var(--sat) + var(--ad-top)); overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 6px 0 calc(24px + var(--sab)); }
+.page-scroll { position: absolute; left: 0; right: 0; bottom: 0; top: calc(var(--header-h) + var(--sat)); overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 6px 0 calc(24px + var(--sab)); }
 .page.has-savebar .page-scroll { padding-bottom: calc(96px + var(--sab)); }
 .page-frame { position: absolute; left: 0; right: 0; bottom: 0; top: calc(var(--header-h) + var(--sat)); width: 100%; height: calc(100% - var(--header-h) - var(--sat)); border: 0; background: var(--bg); }
 .page-body { padding: 16px; }
@@ -438,7 +438,9 @@ html.map-dark .map-credit { background: rgba(26, 20, 18, .85); color: #D8CFC8; }
 /* ---------- 1.0.6：リワード広告のごほうび ---------- */
 /* バナーの近くの「広告を24時間消す」：バナーが出ているときだけ（native.js が html に banner-on を付ける） */
 .adfree-row { display: none; }
-html.banner-on .adfree-row { display: flex; justify-content: flex-end; padding: 0 16px 4px; max-width: 720px; margin: 0 auto; }
+html.ad-reserved .adfree-row { visibility: hidden; } /* 場所は取ったまま、バナーが出ている間だけ見せる */
+html.banner-on .adfree-row { visibility: visible; }
+html.ad-reserved .adfree-row, html.banner-on .adfree-row { display: flex; justify-content: flex-end; padding: 0 16px 4px; max-width: 720px; margin: 0 auto; }
 .adfree-mini { min-height: 44px; padding: 0 12px; border: 0; background: transparent; color: var(--ink-sub); font-size: 14px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 /* 図鑑のきせかえ：番付のカードの色と、図鑑の杯数の色。カードの白い文字は、どの色の上でもコントラスト 4.5 以上（tools/test.mjs で確かめる） */
 .skin-row { display: flex; justify-content: flex-end; margin-top: 4px; }
@@ -559,3 +561,7 @@ html.frame-sumi .rec-photo { outline: 5px solid #2A2523; outline-offset: -5px; }
 /* お知らせを上の帯の下に出すとき（図鑑のきせかえの受け取り。番付のカードの上） */
 #toast.at-top { top: calc(var(--header-h) + var(--sat) + var(--ad-top) + 12px); bottom: auto; transform: translateY(-12px); }
 #toast.at-top.show { transform: translateY(0); }
+/* バナーの場所をあけるのは、バナーを出す画面（リスト・記録一覧・図鑑・店の詳細）だけ（--ad-top。地図は --ad-map）。
+   ほかの画面（おみくじ・記録の入力・店選び・記録の詳細・設定など）は、あけない（画面ごとに中身の位置は一定） */
+#screen-omikuji { top: 0; }
+.page[data-page="shop"] .page-scroll { top: calc(var(--header-h) + var(--sat) + var(--ad-top)); }

@@ -50,7 +50,7 @@ function updateBanner() {
   const adFree = adFreeView;
   const offset = screen === 'map' ? mapBannerOffset() : 0;
   const eligible = bannerWanted({ screen, native: true, adFree });
-  native.setBannerWanted(bannerWanted({ screen, dialogOpen: dialogOpen(), native: true, adFree }), { offset, reserve: screen === 'map' && !adFree, eligible });
+  native.setBannerWanted(bannerWanted({ screen, dialogOpen: dialogOpen(), native: true, adFree }), { offset, eligible });
 }
 function mapBannerOffset() {
   const head = document.querySelector('.appbar'), chips = document.querySelector('#screen-map [data-chips]');
@@ -100,6 +100,8 @@ const TITLES = { map: 'らーめん巡礼帖', list: '近くのお店', records:
 export function showTab(tab) {
   currentTab = tab;
   adFreeView = adFreeNow();
+  // バナーの場所をあけるかは、タブを替えたとき（と起動時）にだけ決め直す。ほかの操作では中身の位置を変えない
+  if (native) native.setBannerReserve(!adFreeView && !native.adsUnavailable());
   // きせかえの期限が切れていたら元に戻す（タブを替えるたびに確かめる）
   const eff = applySkins();
   if (mapView) mapView.setPinStyle(eff.pin);
