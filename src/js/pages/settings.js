@@ -10,7 +10,7 @@ import { albumOn } from './record.js';
 import { mapDarkOn } from '../map.js';
 import { adFreeLeft } from '../reward-ui.js';
 
-const APP_VERSION = '1.0.8';
+const APP_VERSION = '1.0.9';
 const CONTACT = 'llciris0329@gmail.com';
 
 // ---------- 設定・このアプリについて（見出し＋行のリスト） ----------
@@ -41,6 +41,7 @@ export function openSettings() {
       <section class="section"><h2>表示</h2><div class="rows">
         ${sw('unknown', state.filter.showUnknown !== false, '未判定の店を地図とリストに出す', '名前からジャンルが分からない店')}
         ${sw('mapDark', mapDarkOn(), '地図を暗くする', 'オフのときは、端末がダークモードでも明るい地図です')}
+        ${row('palette', 'きせかえ', skinsHtml(), { attrs: 'data-act="skins"', chev: true })}
         ${row('eye-off', '非表示にした店', `${hiddenList.length}店`, { attrs: 'data-act="hidden"', chev: true })}
       </div></section>
       ${privacyRow || adFreeRow ? `<section class="section" id="ads-section"><h2>広告</h2><div class="rows">${adFreeRow}${privacyRow}</div></section>` : ''}
@@ -80,6 +81,7 @@ export function openSettings() {
     if (a === 'import') page.body.querySelector('[data-import]').click();
     if (a === 'privacy-options') ctx.native.showPrivacyOptions();
     if (a === 'ad-free' && await ctx.offerAdFree()) render();
+    if (a === 'skins') { await ctx.openSkinSheet(); render(); }
     if (a === 'privacy') openPrivacy();
     if (a === 'hidden') await openHiddenList();
     if (a === 'sources') openDialog({ title: 'データの出典', html: sourcesHtml(), buttons: [{ label: '閉じる', value: true, cls: 'btn-outline' }] });
@@ -93,6 +95,12 @@ export function openSettings() {
   });
   page.refresh = render;
   render();
+}
+// 使っているきせかえと残りの日数（例：「藍（アプリの色）あと12日」）
+function skinsHtml() {
+  const list = ctx.activeSkinList();
+  if (!list.length) return '<span class="muted">使っていません</span>';
+  return list.map(s => `${esc(s.label)}<span class="sub">（${esc(s.cat)}）${s.days === Infinity ? 'ずっと' : `あと${s.days}日`}</span>`).join('<br>');
 }
 // ジャンル付きの店のデータ（ODbL）の置き場所
 const DATA_URL = 'https://github.com/llciris0329-blip/ramen-junreicho/blob/main/src/data/shops.json';

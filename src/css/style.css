@@ -76,12 +76,12 @@ main { position: fixed; top: calc(var(--header-h) + var(--sat)); bottom: calc(va
 /* 上部バナーが出ているときは、スクロールする範囲そのものをバナーの下から始める（中身がバナーの下にもぐらない） */
 .screen { position: absolute; top: var(--ad-top); left: 0; right: 0; bottom: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-top: 6px; }
 .screen > .wrap, .page-body { max-width: 720px; margin: 0 auto; }
-#screen-map { top: 0; overflow: hidden; display: flex; flex-direction: column; padding-top: 6px; } /* 地図には広告を出さない */
+#screen-map { top: 0; overflow: hidden; display: flex; flex-direction: column; padding-top: 6px; } /* 地図のバナーは画面の上ではなく、検索欄とジャンルの段の下（.mapwrap の上） */
 
 /* ---------- 下のタブ ---------- */
-.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; height: calc(var(--tab-h) + var(--sab)); padding-bottom: var(--sab); display: grid; grid-template-columns: repeat(4, 1fr); background: var(--surface); border-top: 1px solid var(--line); }
-.tabs button { border: 0; background: transparent; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 13px; font-weight: 500; color: var(--ink-sub); min-height: 48px; }
-.tabs .pill { width: 56px; height: 30px; border-radius: var(--r-full); display: grid; place-items: center; }
+.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; height: calc(var(--tab-h) + var(--sab)); padding-bottom: var(--sab); display: grid; grid-template-columns: repeat(5, 1fr); background: var(--surface); border-top: 1px solid var(--line); }
+.tabs button { border: 0; background: transparent; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 13px; font-weight: 500; color: var(--ink-sub); min-height: 48px; min-width: 0; white-space: nowrap; }
+.tabs .pill { width: min(56px, 100%); height: 30px; border-radius: var(--r-full); display: grid; place-items: center; }
 .tabs button[aria-current="page"] { color: var(--brand-text); font-weight: 700; }
 .tabs button[aria-current="page"] .pill { background: var(--brand-tint); }
 
@@ -142,7 +142,7 @@ main { position: fixed; top: calc(var(--header-h) + var(--sat)); bottom: calc(va
 .suggest .kind { font-size: 14px; color: var(--ink-sub); white-space: nowrap; }
 .suggest .sug-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .suggest .sug-sub { font-size: 14px; color: var(--ink-sub); white-space: nowrap; }
-.mapwrap { flex: 1; position: relative; min-height: 0; }
+.mapwrap { flex: 1; position: relative; min-height: 0; margin-top: var(--ad-map, 0px); } /* 地図のバナー（検索欄とジャンルの段の下）の分だけ、地図を下げる */
 .map { position: absolute; inset: 0; background: #E9E5DC; }
 @media (prefers-color-scheme: dark) { .map { background: #2a2622; } }
 .maplibregl-ctrl-attrib { display: none !important; } /* 出典は .map-credit で表示 */
@@ -436,8 +436,6 @@ html.map-dark .map-credit { background: rgba(26, 20, 18, .85); color: #D8CFC8; }
 .field-error { margin-top: 6px; color: var(--brand-text); font-size: 15px; font-weight: 700; }
 .input.invalid { border-color: var(--brand-text); }
 /* ---------- 1.0.6：リワード広告のごほうび ---------- */
-/* ラーメンおみくじの丸ボタン：現在地ボタンの上 */
-.fab-omikuji { bottom: 100px; color: var(--brand-text); }
 /* バナーの近くの「広告を24時間消す」：バナーが出ているときだけ（native.js が html に banner-on を付ける） */
 .adfree-row { display: none; }
 html.banner-on .adfree-row { display: flex; justify-content: flex-end; padding: 0 16px 4px; max-width: 720px; margin: 0 auto; }
@@ -484,3 +482,77 @@ html.banner-on .adfree-row { display: flex; justify-content: flex-end; padding: 
 @keyframes rj-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }
 .row.sw-row { cursor: pointer; } /* 設定のスイッチの行は、行全体で切り替わる */
+/* ---------- 1.0.9：ラーメンおみくじの画面（下のタブ） ---------- */
+.omikuji-card { margin: 8px 16px 16px; padding: 20px 16px; border-radius: var(--r-l); background: var(--surface); border: 1.5px solid var(--line); text-align: center; position: relative; overflow: hidden; }
+.omikuji-card::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 8px; background: var(--brand); } /* 朱の帯 */
+.omikuji-card h2 { font-size: 22px; font-weight: 900; letter-spacing: .08em; margin: 8px 0; }
+.omikuji-card p { line-height: 1.6; }
+.omikuji-art { width: 128px; height: 136px; display: block; margin: 8px auto 0; }
+.omikuji-art .box { fill: var(--brand); stroke: var(--brand-strong); stroke-width: 3; stroke-linejoin: round; }
+.omikuji-art .edge { stroke: var(--brand-strong); stroke-width: 3; }
+.omikuji-art .stick { fill: #F3E6CC; stroke: #B39363; stroke-width: 2; }
+.omikuji-art .stick-tip { fill: var(--brand); }
+.omikuji-art .label { fill: #FFF8EC; stroke: #E5D3B3; stroke-width: 1.5; }
+.omikuji-art .label-text { font-size: 22px; font-weight: 900; fill: var(--brand-strong); letter-spacing: .1em; }
+.omikuji-rules { list-style: none; margin: 12px auto; padding: 0; display: inline-flex; flex-direction: column; gap: 6px; text-align: left; }
+.omikuji-rules li { display: flex; align-items: center; gap: 6px; }
+.omikuji-rules svg.i { color: var(--brand-text); }
+.omikuji-state { margin: 4px 0 12px; color: var(--ink-sub); font-weight: 700; }
+#omikuji .notice { margin: 0 16px 12px; }
+#omikuji-draw svg.i { width: 24px; height: 24px; }
+
+/* ---------- 1.0.9：きせかえ（rewards.js の SKINS。どれも当社で決めた色・形。文字のコントラストは tools/test.mjs で全種確かめる） ---------- */
+/* アプリの色（html の class）：上の帯・ボタン・選んだタブ・文字のリンク */
+html.theme-ai { --brand: #2D4F7C; --brand-strong: #1F3A5E; --brand-tint: #E3EAF3; --brand-text: #2D4F7C; --appbar: #2D4F7C; }
+html.theme-matcha { --brand: #4E6B2C; --brand-strong: #3B5222; --brand-tint: #E8EEDD; --brand-text: #4E6B2C; --appbar: #4E6B2C; }
+html.theme-sumi { --brand: #3A3533; --brand-strong: #1E1A18; --brand-tint: #ECE8E5; --brand-text: #3A3533; --appbar: #3A3533; }
+html.theme-budo { --brand: #6B3A6E; --brand-strong: #50284F; --brand-tint: #F0E6F0; --brand-text: #6B3A6E; --appbar: #6B3A6E; }
+html.theme-kobai { --brand: #A8325A; --brand-strong: #7E2442; --brand-tint: #F7E4EA; --brand-text: #A8325A; --appbar: #A8325A; }
+html.theme-kincha { --brand: #7A5810; --brand-strong: #5E430A; --brand-tint: #F4EBD6; --brand-text: #7A5810; --appbar: #7A5810; }
+@media (prefers-color-scheme: dark) {
+  html.theme-ai { --brand: #35598A; --brand-strong: #1F3A5E; --brand-tint: #22303F; --brand-text: #9DB8E0; --appbar: #1F3A5E; }
+  html.theme-matcha { --brand: #4E6B2C; --brand-strong: #3B5222; --brand-tint: #26301B; --brand-text: #A9C97F; --appbar: #3B5222; }
+  html.theme-sumi { --brand: #4A4442; --brand-strong: #2A2523; --brand-tint: #2E2A28; --brand-text: #D8CFC8; --appbar: #2A2523; }
+  html.theme-budo { --brand: #7A4580; --brand-strong: #50284F; --brand-tint: #33263A; --brand-text: #D9A8DC; --appbar: #50284F; }
+  html.theme-kobai { --brand: #B23A62; --brand-strong: #7E2442; --brand-tint: #3A2228; --brand-text: #F09AB8; --appbar: #6E1F38; }
+  html.theme-kincha { --brand: #8C6514; --brand-strong: #5E430A; --brand-tint: #33291A; --brand-text: #E8C06A; --appbar: #5E430A; }
+}
+/* 記録の枠（html の class）：記録一覧の写真の枠（線は写真の上に描く） */
+html.frame-kin .rec-photo { outline: 4px double #B8892B; outline-offset: -5px; }
+html.frame-shu .rec-photo { outline: 5px double var(--brand-strong); outline-offset: -5px; }
+html.frame-take .rec-photo { outline: 3px dashed #5E7D3A; outline-offset: -5px; }
+html.frame-ten .rec-photo { outline: 3px dotted var(--ink-sub); outline-offset: -5px; }
+html.frame-sumi .rec-photo { outline: 5px solid #2A2523; outline-offset: -5px; }
+/* おみくじの絵柄（くじ箱の色） */
+.omikuji-art.art-kin .box, .omikuji-art.art-kin .stick-tip { fill: #B8892B; } .omikuji-art.art-kin .box, .omikuji-art.art-kin .edge { stroke: #7A5A12; }
+.omikuji-art.art-ai .box, .omikuji-art.art-ai .stick-tip { fill: #2D4F7C; } .omikuji-art.art-ai .box, .omikuji-art.art-ai .edge { stroke: #1A2F4F; }
+.omikuji-art.art-shiraki .box, .omikuji-art.art-shiraki .stick-tip { fill: #D9BE8C; } .omikuji-art.art-shiraki .box, .omikuji-art.art-shiraki .edge { stroke: #9C7B45; }
+.omikuji-art.art-sumi .box, .omikuji-art.art-sumi .stick-tip { fill: #3A3533; } .omikuji-art.art-sumi .box, .omikuji-art.art-sumi .edge { stroke: #161312; }
+/* きせかえの一覧の色見本 */
+.skin-cat { font-size: 16px; font-weight: 800; margin: 16px 0 8px; display: flex; align-items: baseline; gap: 8px; } .skin-cat small { font-size: 13px; font-weight: 500; color: var(--ink-sub); }
+.skin-item.skin-theme-ai .swatch { background: linear-gradient(135deg, #2D4F7C, #1F3A5E); }
+.skin-item.skin-theme-matcha .swatch { background: linear-gradient(135deg, #4E6B2C, #3B5222); }
+.skin-item.skin-theme-sumi .swatch { background: linear-gradient(135deg, #3A3533, #1E1A18); }
+.skin-item.skin-theme-budo .swatch { background: linear-gradient(135deg, #6B3A6E, #50284F); }
+.skin-item.skin-theme-kobai .swatch { background: linear-gradient(135deg, #A8325A, #7E2442); }
+.skin-item.skin-theme-kincha .swatch { background: linear-gradient(135deg, #7A5810, #5E430A); }
+.skin-item.skin-pin-fuda .swatch { background: #8A6A3B; border-radius: 8px; }
+.skin-item.skin-pin-chochin .swatch { background: #C0392B; border-radius: 8px; }
+.skin-item.skin-pin-hata .swatch { background: #2E7D6B; border-radius: 8px; }
+.skin-item.skin-pin-donburi .swatch { background: #6B3E26; border-radius: 8px; }
+.skin-item.skin-pin-hoshi .swatch { background: #C98B2B; border-radius: 8px; }
+.skin-item.skin-frame-kin .swatch { background: var(--surface-2); outline: 4px double #B8892B; outline-offset: -4px; }
+.skin-item.skin-frame-shu .swatch { background: var(--surface-2); outline: 5px double var(--brand-strong); outline-offset: -4px; }
+.skin-item.skin-frame-take .swatch { background: var(--surface-2); outline: 3px dashed #5E7D3A; outline-offset: -4px; }
+.skin-item.skin-frame-ten .swatch { background: var(--surface-2); outline: 3px dotted var(--ink-sub); outline-offset: -4px; }
+.skin-item.skin-frame-sumi .swatch { background: var(--surface-2); outline: 5px solid #2A2523; outline-offset: -4px; }
+.skin-item.skin-art-kin .swatch { background: #B8892B; border-radius: 6px; }
+.skin-item.skin-art-ai .swatch { background: #2D4F7C; border-radius: 6px; }
+.skin-item.skin-art-shiraki .swatch { background: #D9BE8C; border-radius: 6px; }
+.skin-item.skin-art-sumi .swatch { background: #3A3533; border-radius: 6px; }
+.skin-item[class*='skin-title-'] .swatch { background: rgba(0,0,0,.22); border: 2px solid var(--brand-text); }
+/* バッジ：まだの段のバッジは畳む（1.0.9）。次の1つは点線で目立たせる */
+.badge.next { border-style: dashed; border-color: var(--brand-text); }
+.badge-fold { margin-top: 8px; }
+.badge-fold summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--brand-text); font-weight: 700; }
+.badge-fold .badge-grid { margin-top: 4px; }

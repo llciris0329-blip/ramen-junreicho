@@ -8,11 +8,12 @@ import { bannerWanted } from './ads-policy.js';
 import { state, saveFilter, loadShopData, loadPlaces, reloadUserData, checkRemoteShops } from './state.js';
 import { esc, icon, toast, shopGenreChips, genreDot, genreBadge, openDialog, openSheet, closeTopDialog, setDialogListener, dialogOpen, dateShort } from './ui.js';
 import { createMap } from './map.js';
-import { initRewards, adFreeNow, offerAdFree } from './reward-ui.js';
+import { initRewards, adFreeNow, offerAdFree, applySkins } from './reward-ui.js';
 import * as pages from './pages.js';
 import { renderRecords, openCalendarDay, shiftCalendar } from './screens/records.js';
-import { renderZukan, openGenreSheet, openSkinSheet, initZukan } from './screens/zukan.js';
-import { openOmikuji, isOmikujiShop, initOmikuji } from './screens/omikuji.js';
+import { renderZukan, openGenreSheet, initZukan } from './screens/zukan.js';
+import { openSkinSheet, initSkins, activeSkinList } from './screens/skins.js';
+import { openOmikuji, isOmikujiShop, initOmikuji, renderOmikuji } from './screens/omikuji.js';
 
 const isNative = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const native = isNative ? await import('./native.js') : null;
@@ -29,7 +30,16 @@ const ls = { get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch
 function topScreen() { return pages.topPageType() || currentTab; }
 function updateBanner() {
   if (!native) return;
-  native.setBannerWanted(bannerWanted({ screen: topScreen(), dialogOpen: dialogOpen(), native: true, adFree: adFreeNow() }));
+  const screen = topScreen();
+  // 地図：店カード・検索の候補が出ている間は隠す。バナーは検索欄とジャンルの段の下に、すき間をあけて置く
+  const mapOverlay = screen === 'map' && (!$('#shop-sheet').hidden || !$('#map-suggest').hidden);
+  const offset = screen === 'map' ? mapBannerOffset() : 0;
+  native.setBannerWanted(bannerWanted({ screen, dialogOpen: dialogOpen(), native: true, adFree: adFreeNow(), mapOverlay }), { offset });
+}
+function mapBannerOffset() {
+  const head = document.querySelector('.appbar'), chips = document.querySelector('#screen-map [data-chips]');
+  if (!head || !chips) return 0;
+  return chips.getBoundingClientRect().bottom - head.getBoundingClientRect().bottom + native.BANNER_GAP;
 }
 setDialogListener(updateBanner);
 
@@ -70,9 +80,12 @@ async function askLocationOnce() {
 }
 
 // ---------- タブ ----------
-const TITLES = { map: 'らーめん巡礼帖', list: '近くのお店', records: 'わたしのラーメン帳', zukan: '制覇図鑑' };
+const TITLES = { map: 'らーめん巡礼帖', list: '近くのお店', records: 'わたしのラーメン帳', zukan: '制覇図鑑', omikuji: 'ラーメンおみくじ' };
 export function showTab(tab) {
   currentTab = tab;
+  // きせかえの期限が切れていたら元に戻す（タブを替えるたびに確かめる）
+  const eff = applySkins();
+  if (mapView) mapView.setPinStyle(eff.pin);
   document.querySelectorAll('.screen').forEach(s => { s.hidden = s.dataset.tab !== tab; });
   document.querySelectorAll('.tabs button').forEach(b => {
     if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
@@ -85,6 +98,7 @@ export function showTab(tab) {
   if (tab === 'list') renderList();
   if (tab === 'records') renderRecords();
   if (tab === 'zukan') renderZukan();
+  if (tab === 'omikuji') renderOmikuji();
   updateBanner();
 }
 
@@ -176,6 +190,7 @@ export function refreshShops() {
   if (currentTab === 'list') renderList();
   if (currentTab === 'records') renderRecords();
   if (currentTab === 'zukan') renderZukan();
+  if (currentTab === 'omikuji') renderOmikuji();
 }
 
 // ---------- 地図 ----------
@@ -185,6 +200,7 @@ function initMap() {
       center: TOKYO_STATION, zoom: 14,
       onShopClick: id => openShopCard(id),
       onError: () => showMapMessage(),
+      pinStyle: applySkins().pin,
     });
     mapView.setShops(filteredShops());
   } catch (e) {
@@ -358,6 +374,16 @@ export function openRoute(shop) {
   openExternal(`https://www.google.com/maps/dir/?api=1&destination=${shop.lat},${shop.lon}`);
 }
 
+// きせかえを変えたとき：見た目を描き直す
+function onSkinChange() {
+  const eff = applySkins();
+  if (mapView) mapView.setPinStyle(eff.pin);
+  if (currentTab === 'zukan') renderZukan();
+  if (currentTab === 'records') renderRecords();
+  if (currentTab === 'omikuji') renderOmikuji();
+  pages.refreshOpenPages();
+}
+
 // 戻る：ダイアログ・シート → 候補 → 重ねたページ → 店カード → 地図タブ の順に1つ閉じる。閉じるものが無ければ false
 function goBackInApp() {
   if (closeTopDialog()) return true;
@@ -384,9 +410,11 @@ function setupWebBack() {
 // ---------- 起動 ----------
 async function start() {
   initZukan({ applyFilter, showTab, isNative });
-  initOmikuji({ currentTab: () => currentTab, mapView: () => mapView, openShopCard, origin, showTab });
-  initRewards({ native, updateBanner, onSkinChange: () => { if (currentTab === 'zukan') renderZukan(); } });
-  pages.init({ adFreeNow, offerAdFree, setMapDark: dark => { if (mapView) mapView.setDark(dark); }, native, isNative, refreshShops, showTab, updateBanner, currentScreen: topScreen, openExternal, openRoute, locate, currentPos: origin, shopCardHtml, shopRowHtml, openLine });
+  initSkins({ isNative });
+  initOmikuji({ currentTab: () => currentTab, mapView: () => mapView, openShopCard, origin, showTab, locate: () => { setLocationChoice('yes'); return locate(); }, isNative });
+  initRewards({ native, updateBanner, onSkinChange });
+  applySkins();
+  pages.init({ openSkinSheet, activeSkinList, adFreeNow, offerAdFree, setMapDark: dark => { if (mapView) mapView.setDark(dark); }, native, isNative, refreshShops, showTab, updateBanner, currentScreen: topScreen, openExternal, openRoute, locate, currentPos: origin, shopCardHtml, shopRowHtml, openLine });
   document.addEventListener('click', onClick);
   $('#menu-btn').addEventListener('click', () => pages.openSettings());
   $('#locate-btn').addEventListener('click', () => { setLocationChoice('yes'); locate(); });
@@ -400,6 +428,12 @@ async function start() {
   search.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); updateSuggest().then(() => pickSuggest(0)); } });
   document.addEventListener('pointerdown', e => { if (!e.target.closest('.search-row')) $('#map-suggest').hidden = true; });
   if (native) native.onBackButton(onBack); else setupWebBack();
+  if (native) {
+    // 店カード・検索の候補を開いた／閉じたら、地図のバナーを隠す／出す。バナーの分だけ地図が縮んだら、地図を合わせ直す
+    const mo = new MutationObserver(updateBanner);
+    for (const el of [$('#shop-sheet'), $('#map-suggest')]) mo.observe(el, { attributes: true, attributeFilter: ['hidden'] });
+    window.addEventListener('rj-adspace', () => { if (mapView) requestAnimationFrame(() => mapView.resize()); });
+  }
   // プライバシーポリシー（アプリの中の枠）からの「このリンクを開いて」
   window.addEventListener('message', e => {
     if (e.origin === location.origin && e.data && typeof e.data.rjOpenExternal === 'string') openExternal(e.data.rjOpenExternal);

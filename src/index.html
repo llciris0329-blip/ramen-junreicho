@@ -30,8 +30,6 @@
     <div class="mapwrap">
       <div id="map" class="map" aria-label="ラーメン店の地図"></div>
       <div class="map-float"><button type="button" class="count-pill" data-open-filter data-count-pill></button></div>
-      <!-- ラーメンおみくじ（今日の一杯）。広告は利用者が「引き直す」を選んだときだけ全画面で出る（地図には広告を出さない） -->
-      <button type="button" class="fab-loc fab-omikuji" id="omikuji-btn" data-action="omikuji" aria-label="ラーメンおみくじ（今日の一杯）"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#sparkles"/></svg></button>
       <button type="button" class="fab-loc" id="locate-btn" aria-label="現在地へ"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#locate-fixed"/></svg></button>
       <div class="map-message" id="map-message" hidden></div>
       <a class="map-credit" href="https://www.openstreetmap.org/copyright" data-external>© OpenFreeMap © OpenMapTiles © OpenStreetMap contributors</a>
@@ -64,6 +62,11 @@
     <button class="fab" id="fab-record" type="button"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#plus"/></svg>記録する</button>
   </section>
 
+  <!-- ラーメンおみくじ：バナー広告は出さない（リワード広告は利用者が「広告を見て引く」を選んだときだけ） -->
+  <section class="screen" id="screen-omikuji" data-tab="omikuji" aria-label="おみくじ" hidden>
+    <div class="wrap" id="omikuji"></div>
+  </section>
+
   <section class="screen" id="screen-zukan" data-tab="zukan" aria-label="図鑑" hidden>
     <div class="adfree-row"><button type="button" class="adfree-mini" data-action="ad-free"><svg class="i s18" aria-hidden="true"><use href="assets/icons.svg#ban"/></svg>広告を24時間消す</button></div>
     <div class="wrap" id="zukan"></div>
@@ -75,6 +78,7 @@
   <button type="button" data-tab="list"><span class="pill"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#list"/></svg></span>リスト</button>
   <button type="button" data-tab="records"><span class="pill"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#soup"/></svg></span>記録</button>
   <button type="button" data-tab="zukan"><span class="pill"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#award"/></svg></span>図鑑</button>
+  <button type="button" data-tab="omikuji"><span class="pill"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#omikuji"/></svg></span>おみくじ</button>
 </nav>
 
 <!-- 店の詳細・記録の詳細・記録の入力・店選び・設定などは、この上に重ねるページとして出す -->

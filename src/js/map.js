@@ -37,18 +37,33 @@ function wantImage() {
   x.beginPath(); x.moveTo(10, 4); x.lineTo(30, 4); x.lineTo(30, 36); x.lineTo(20, 28); x.lineTo(10, 36); x.closePath(); x.fill(); x.stroke();
   return x.getImageData(0, 0, s, s);
 }
-// 選んだ店のしずく形のピン（ジャンル色）
-function pinImage(color) {
+// 選んだ店のピン（ジャンル色）。形はきせかえ（rewards.js の pin カテゴリ）で変わる。どの形も同じ大きさ（56×72）で、下の端が店の位置
+const PIN_SHAPES = {
+  // しずく（いつもの）
+  default: x => { x.beginPath(); x.arc(28, 26, 22, Math.PI * 0.85, Math.PI * 2.15); x.lineTo(28, 68); x.closePath(); },
+  // 木札：角の丸い札の下に三角
+  'pin-fuda': x => { x.beginPath(); x.moveTo(10, 8); x.lineTo(46, 8); x.lineTo(46, 46); x.lineTo(34, 46); x.lineTo(28, 68); x.lineTo(22, 46); x.lineTo(10, 46); x.closePath(); },
+  // 提灯：横長の楕円に上下の枠と、下の細い軸
+  'pin-chochin': x => { x.beginPath(); x.ellipse(28, 30, 20, 22, 0, 0, Math.PI * 2); x.moveTo(26, 52); x.lineTo(26, 68); x.lineTo(30, 68); x.lineTo(30, 52); x.closePath(); },
+  // のぼり旗：細い竿と縦長の旗
+  'pin-hata': x => { x.beginPath(); x.moveTo(24, 68); x.lineTo(24, 4); x.lineTo(48, 4); x.lineTo(48, 44); x.lineTo(30, 44); x.lineTo(30, 68); x.closePath(); },
+  // どんぶり：半円の器と高台
+  'pin-donburi': x => { x.beginPath(); x.moveTo(6, 24); x.lineTo(50, 24); x.arc(28, 24, 22, 0, Math.PI); x.closePath(); x.moveTo(22, 46); x.lineTo(34, 46); x.lineTo(28, 68); x.closePath(); },
+  // 星：五つの角と下の三角
+  'pin-hoshi': x => { x.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 10 : 24, a = -Math.PI / 2 + i * Math.PI / 5; x.lineTo(28 + r * Math.cos(a), 28 + r * Math.sin(a)); } x.closePath(); x.moveTo(23, 46); x.lineTo(33, 46); x.lineTo(28, 68); x.closePath(); },
+};
+function pinImage(color, style = 'default') {
   const w = 56, h = 72, c = document.createElement('canvas');
   c.width = w; c.height = h;
   const x = c.getContext('2d');
-  x.fillStyle = color; x.strokeStyle = '#fff'; x.lineWidth = 4;
-  x.beginPath(); x.arc(w / 2, 26, 22, Math.PI * 0.85, Math.PI * 2.15); x.lineTo(w / 2, h - 4); x.closePath(); x.fill(); x.stroke();
-  x.fillStyle = '#fff'; x.beginPath(); x.arc(w / 2, 26, 8, 0, Math.PI * 2); x.fill();
+  x.fillStyle = color; x.strokeStyle = '#fff'; x.lineWidth = 4; x.lineJoin = 'round';
+  (PIN_SHAPES[style] || PIN_SHAPES.default)(x); x.fill(); x.stroke();
+  x.fillStyle = '#fff'; x.beginPath(); x.arc(w / 2, style === 'pin-donburi' ? 34 : 26, 7, 0, Math.PI * 2); x.fill();
   return x.getImageData(0, 0, w, h);
 }
+export const PIN_STYLES = Object.keys(PIN_SHAPES);
 
-export function createMap(container, { center, zoom = 14, onShopClick, onError }) {
+export function createMap(container, { center, zoom = 14, onShopClick, onError, pinStyle = 'default' }) {
   const map = new maplibregl.Map({
     container, style: styleFor(mapDarkOn()), center: [center.lon, center.lat], zoom,
     attributionControl: false, // 出典は画面の右下（index.html の .map-credit）にまとめて出す
@@ -74,7 +89,7 @@ export function createMap(container, { center, zoom = 14, onShopClick, onError }
     const addImage = (id, img) => { if (!map.hasImage(id)) map.addImage(id, img(), { pixelRatio: 2 }); };
     addImage('visited-check', checkImage);
     addImage('want-mark', wantImage);
-    for (const g of GENRES) addImage(`pin-${g.key}`, () => pinImage(g.key === 'unknown' ? '#6B5D54' : g.color));
+    for (const g of GENRES) addImage(`pin-${g.key}`, () => pinImage(g.key === 'unknown' ? '#6B5D54' : g.color, pinStyle));
     // 丸（circle）と文字・印（symbol）で読み込み元を分ける。文字の層があると、その元の地図片は文字の形（フォント）が
     // 届くまで描けないため、同じ元にすると店の丸の表示がフォント待ちで遅れる
     const clusterOpts = { cluster: true, clusterMaxZoom: 13, clusterRadius: 48 };
@@ -183,6 +198,14 @@ export function createMap(container, { center, zoom = 14, onShopClick, onError }
     resize() { map.resize(); },
     styleUrl: () => styleUrl,
     setDark,
+    // きせかえ：選んだ店のピンの形を替える（同じ大きさの絵に差し替える）
+    setPinStyle(style) {
+      if (style === pinStyle) return;
+      pinStyle = style;
+      if (!loaded) return;
+      for (const g of GENRES) map.updateImage(`pin-${g.key}`, pinImage(g.key === 'unknown' ? '#6B5D54' : g.color, pinStyle));
+    },
+    pinStyle: () => pinStyle,
     perf,
   };
 }

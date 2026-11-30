@@ -9,7 +9,7 @@ import { buildShops, buildPlaces, shopName } from './build-shops.mjs';
 import { findAdsProblems } from './app/check-release.mjs';
 import { GENRES, GENRE_BY_KEY, COLLECTIBLE_GENRES } from '../src/js/genres.js';
 import { PREFECTURES } from '../src/js/prefectures.js';
-import { RANKS, rankFor, summarize, badgesFor } from '../src/js/rank.js';
+import { RANKS, rankFor, summarize, badgesFor, badgesForDisplay, BADGES } from '../src/js/rank.js';
 import { bannerWanted, onRecordSaved, markInterstitialShown, initialInterstitialState, INTERSTITIAL_GAP_MS, interstitialAllowedNow, INTERSTITIAL_MAX_DELAY_MS } from '../src/js/ads-policy.js';
 import { TEST_ADS, PRODUCTION_ADS, adsFor, isTestAds } from '../src/ads-config.js';
 import { parseBackup, makeBackup, sanitizeRecord } from '../src/js/backup.js';
@@ -170,8 +170,11 @@ await test('集計とバッジ', () => {
 
 // ---------- 広告の出す／出さない ----------
 await test('上部バナー：出す画面・出さない画面', () => {
-  for (const screen of ['list', 'records', 'zukan', 'shop']) assert.equal(bannerWanted({ screen }), true, screen);
-  for (const screen of ['map', 'record-edit', 'shop-pick', 'shop-add', 'settings', 'consent', null]) assert.equal(bannerWanted({ screen }), false, String(screen));
+  for (const screen of ['map', 'list', 'records', 'zukan', 'shop']) assert.equal(bannerWanted({ screen }), true, screen);
+  // 1.0.9：地図にもバナー。ただし店カード・検索の候補が出ている間は隠す（地図の操作部品に重ねない）
+  assert.equal(bannerWanted({ screen: 'map', mapOverlay: true }), false, '店カード・候補の間は隠す');
+  assert.equal(bannerWanted({ screen: 'map', adFree: true }), false, '24時間広告なしの間は出さない');
+  for (const screen of ['omikuji', 'record-edit', 'shop-pick', 'shop-add', 'settings', 'consent', null]) assert.equal(bannerWanted({ screen }), false, String(screen));
   assert.equal(bannerWanted({ screen: 'list', dialogOpen: true }), false, 'ダイアログ中は隠す');
   assert.equal(bannerWanted({ screen: 'list', native: false }), false, 'Web 版では出さない');
 });
@@ -483,33 +486,70 @@ await test('リワード：おみくじの店（まだ行っていない・非�
   assert.equal(pick({ exclude: 'e' }).id, 'a', '引き直しでは前の店を避ける');
   assert.equal(pick().id, 'e', '近い順');
 });
-await test('リワード：きせかえは5〜8種類・広告で1つずつ開ける・書き換えた状態は認めない', () => {
-  const extra = rw.SKINS.filter(s => s.key !== 'default');
-  assert.ok(extra.length >= 5 && extra.length <= 8, `${extra.length}種類`);
-  assert.ok(extra.every(s => s.title && s.label));
+await test('きせかえ（1.0.9）：6カテゴリ約30種・広告1回で30日・使用中は30日のばす・期限で元に戻る・古い6種はずっと', () => {
+  const D = 24 * 3600 * 1000, now = Date.UTC(2026, 11, 1);
+  assert.ok(rw.SKINS.filter(k => k.key !== 'default').length >= 28 && rw.SKINS.length <= 36, `${rw.SKINS.length}種類`);
+  for (const c of rw.SKIN_CATEGORIES) assert.ok(rw.skinsOf(c.key).length >= 4, c.key);
   let st = rw.normalizeSkins(null);
-  assert.deepEqual(st, { unlocked: [], selected: 'default' });
-  assert.deepEqual(rw.selectSkin(st, 'kin'), st, '開けていないものは選べない');
-  st = rw.unlockSkin(st, 'kin');
-  assert.deepEqual(st, { unlocked: ['kin'], selected: 'kin' });
-  assert.equal(rw.selectSkin(st, 'default').selected, 'default');
-  assert.deepEqual(rw.normalizeSkins({ unlocked: ['kin', 'zzz', 'kin'], selected: 'ai' }), { unlocked: ['kin'], selected: 'default' });
-  const css = fs.readFileSync(path.join(ROOT, 'src/css/style.css'), 'utf8');
-  for (const s of extra) assert.match(css, new RegExp(`\\.rank-card\\.skin-${s.key}`), s.key);
+  assert.equal(rw.effectiveSkins(st, now).theme, 'default');
+  assert.equal(rw.selectSkin(st, 'theme', 'theme-ai', now).selected.theme, undefined, '使えないものは選べない');
+  st = rw.grantSkin(st, 'theme-ai', now);
+  assert.equal(rw.effectiveSkins(st, now).theme, 'theme-ai', '見たらすぐ使う');
+  assert.equal(rw.skinDaysLeft(st, 'theme-ai', now), 30);
+  st = rw.grantSkin(st, 'theme-ai', now + 10 * D);
+  assert.equal(rw.skinDaysLeft(st, 'theme-ai', now + 10 * D), 50, '使っている間に見ると、残り20日＋30日');
+  st = rw.grantSkin(st, 'pin-fuda', now);
+  const eff = rw.effectiveSkins(st, now);
+  assert.ok(eff.theme === 'theme-ai' && eff.pin === 'pin-fuda', 'カテゴリごとに1つずつ同時に使える');
+  assert.equal(rw.effectiveSkins(st, now + 61 * D).theme, 'default', '期限が切れたら元に戻る');
+  assert.equal(rw.effectiveSkins(st, now + 61 * D).pin, 'default');
+  // 古い形（1.0.6〜1.0.8：番付6種を「ずっと」）
+  const old = rw.normalizeSkins({ unlocked: ['kin', 'zzz'], selected: 'kin' });
+  assert.deepEqual(old.owned, { kin: { perm: true } });
+  assert.equal(rw.effectiveSkins(old, now + 9999 * D).rank, 'kin', '開けていた人はずっと使える');
+  assert.equal(rw.skinDaysLeft(old, 'kin', now), Infinity);
+  assert.equal(rw.skinDaysLeft(rw.grantSkin(old, 'kin', now), 'kin', now), Infinity, 'ずっと使えるものはそのまま');
+  assert.equal(rw.skinDaysLeft(rw.grantSkin(rw.normalizeSkins(null), 'ai', now), 'ai', now), 30, '新しく開ける番付は30日');
+  // 書き換えた状態は認めない
+  const bad = rw.normalizeSkins({ v: 2, owned: { 'theme-ai': { perm: true }, nope: { until: now + D }, 'pin-hata': { until: 'x' } }, selected: { theme: 'pin-fuda', rank: 'kin' } });
+  assert.deepEqual(bad.owned, {}, '新しいものの「ずっと」・知らないもの・おかしな期限は外す');
+  assert.deepEqual(bad.selected, { rank: 'kin' }, 'カテゴリの違うものは選べない');
+  assert.equal(rw.effectiveSkins(bad, now).rank, 'default', '使えないものは元の見た目');
+  // 称号：称号のカテゴリを選べばそれ、なければ番付の称号
+  assert.equal(rw.skinTitle({ title: 'default', rank: 'kin' }), '黄金の箸');
+  assert.equal(rw.skinTitle({ title: 'title-yatai', rank: 'kin' }), '屋台の灯');
+  assert.equal(rw.skinTitle({ title: 'default', rank: 'default' }), '');
 });
-await test('きせかえ：番付カードの白い文字は、どの色（明るい側・暗い側）の上でもコントラスト4.5以上', () => {
+await test('きせかえ（全種）：文字のコントラスト4.5以上（番付カード・アプリの色テーマのライト/ダーク・おみくじの札）', () => {
   const css = fs.readFileSync(path.join(ROOT, 'src/css/style.css'), 'utf8');
   const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
   const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
   const mix = (h, to, a) => `#${[1, 3, 5].map(i => Math.round(to * a + parseInt(h.slice(i, i + 2), 16) * (1 - a)).toString(16).padStart(2, '0')).join('')}`;
+  // 番付のカード
   const cards = [...css.matchAll(/\.rank-card(?:\.skin-(\w+))? \{[^}]*linear-gradient\(135deg, (#[0-9A-Fa-f]{6}), (#[0-9A-Fa-f]{6})\)/g)];
-  const keys = cards.map(m => m[1] || 'default');
-  for (const s of rw.SKINS) assert.ok(keys.includes(s.key), `${s.key} の色が CSS にある`);
+  for (const s of rw.skinsOf('rank')) assert.ok(cards.some(m => m[1] === s.key), `${s.key} の色が CSS にある`);
   for (const [, key = 'default', c1, c2] of cards) for (const c of [c1, c2]) {
-    assert.ok(ratio('#FFFFFF', c) >= 4.5, `${key} ${c}：${ratio('#FFFFFF', c).toFixed(2)}`);
-    assert.ok(ratio(mix(c, 255, 0.9), c) >= 4.5, `${key} ${c}：薄めの文字（不透明度 .9）`);
+    assert.ok(ratio('#FFFFFF', c) >= 4.5, `${key} ${c}`);
+    assert.ok(ratio(mix(c, 255, 0.9), c) >= 4.5, `${key} ${c}：薄めの文字`);
     assert.ok(ratio('#FFFFFF', mix(c, 0, 0.22)) >= 4.5, `${key} ${c}：称号の札`);
   }
+  // アプリの色テーマ：白い文字（上の帯・ボタン）と、地の上の色の文字
+  const BG = { light: ['#FFFBF5', '#FFFFFF', '#F6F0E8'], dark: ['#1A1412', '#241B18', '#2E2420'] };
+  const darkPart = css.slice(css.indexOf('@media (prefers-color-scheme: dark) {\n  html.theme-'));
+  for (const t of rw.skinsOf('theme')) for (const [mode, text] of [['light', css], ['dark', darkPart]]) {
+    const m = new RegExp(`html\\.${t.key} \\{ --brand: (#\\w+); --brand-strong: (#\\w+); --brand-tint: (#\\w+); --brand-text: (#\\w+); --appbar: (#\\w+); \\}`).exec(text);
+    assert.ok(m, `${t.key}（${mode}）の色が CSS にある`);
+    const [, brand, strong, tint, txt, appbar] = m;
+    for (const c of [brand, strong, appbar]) assert.ok(ratio('#FFFFFF', c) >= 4.5, `${t.key}（${mode}）白い文字と ${c}：${ratio('#FFFFFF', c).toFixed(2)}`);
+    for (const bg of [...BG[mode], tint]) assert.ok(ratio(txt, bg) >= 4.5, `${t.key}（${mode}）文字 ${txt} と地 ${bg}：${ratio(txt, bg).toFixed(2)}`);
+  }
+  // おみくじの絵柄：札の文字（--brand-strong）と札の地。どのテーマでも読める
+  const strongs = ['#8E2A23', ...[...css.matchAll(/--brand-strong: (#\w{6});/g)].map(m => m[1])];
+  for (const c of strongs) assert.ok(ratio(c, '#FFF8EC') >= 4.5, `おみくじの札 ${c}`);
+  for (const s of rw.skinsOf('omikuji')) assert.match(css, new RegExp(`\\.omikuji-art\\.${s.key} \\.box`), s.key);
+  for (const s of rw.skinsOf('frame')) assert.match(css, new RegExp(`html\\.${s.key} \\.rec-photo`), s.key);
+  const map = fs.readFileSync(path.join(ROOT, 'src/js/map.js'), 'utf8');
+  for (const s of rw.skinsOf('pin')) assert.ok(map.includes(`'${s.key}':`), `ピンの形 ${s.key}`);
 });
 await test('1.0.8：ダイアログを開いたらお知らせを消す・リワードの読み込み中の表示と二重起動の防止', () => {
   const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
@@ -526,6 +566,35 @@ await test('1.0.8：ダイアログを開いたらお知らせを消す・リワ
   assert.match(n, /export const showInterstitial = \(canShow = \(\) => true, onShowing = \(\) => \{\}\) => withFullScreenLock\('skipped'/);
   assert.match(n, /export const showRewarded = \(\) => withFullScreenLock\('busy'/, '全画面広告とリワードは共通の鍵');
   assert.match(read('src/js/screens/omikuji.js'), /if \(r !== 'rewarded' && r !== 'unavailable'\) return;/, 'ほかの広告の途中なら、無料の引き直しも使わない');
+});
+await test('1.0.9：バッジの上限（杯数は65,700杯まで・店は10,000店まで）・まだの段は畳む・番付は変えない', () => {
+  const keys = BADGES.map(b => b.key);
+  for (const v of [500, 1000, 3000, 5000, 10000, 20000, 30000, 50000, 65700]) assert.ok(keys.includes(`cups${v}`), `cups${v}`);
+  for (const v of [200, 300, 500, 1000, 2000, 3000, 5000, 10000]) assert.ok(keys.includes(`shops${v}`), `shops${v}`);
+  assert.equal(BADGES.find(b => b.key === 'cups65700').label, '生涯三食らーめん');
+  assert.equal(new Set(keys).size, keys.length, 'key は重ならない');
+  const sum = { total: 120, shopCount: 60, genresDone: [], prefs: new Set(), maxSameShop: 0, allGenres: false };
+  const d = badgesForDisplay(sum);
+  const cups = d.shown.filter(b => b.group === 'cups');
+  assert.deepEqual(cups.map(b => b.key), ['cups10', 'cups50', 'cups100', 'cups500'], '取ったもの＋次の1つ');
+  assert.equal(cups[3].left, 'あと380杯');
+  assert.equal(d.folded.cups.length, 8, 'その先は畳む');
+  assert.equal(d.folded.cups[7].left, 'あと65,580杯', '大きい数は3桁ごとに区切る');
+  assert.deepEqual(d.shown.filter(b => b.group === 'shops').map(b => b.key), ['shops10', 'shops50', 'shops100']);
+  assert.equal(d.shown.length + Object.values(d.folded).flat().length, BADGES.length, '全部どこかに出る');
+  assert.equal(RANKS[RANKS.length - 1].name, '横綱');
+  assert.equal(rankFor(RANKS[RANKS.length - 1].min).rank.name, '横綱', '横綱の条件は変えない');
+});
+await test('1.0.9：おみくじは下のタブの5つ目・自作のくじ箱のアイコン・バナー広告は出さない', () => {
+  const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  const html = read('src/index.html');
+  const tabs = [...html.matchAll(/<button type="button" data-tab="(\w+)"/g)].map(m => m[1]);
+  assert.deepEqual(tabs, ['map', 'list', 'records', 'zukan', 'omikuji']);
+  assert.ok(!/omikuji-btn|fab-omikuji/.test(html + read('src/css/style.css')), '地図の上の丸いボタンはやめた');
+  assert.match(read('src/assets/icons.svg'), /<symbol id="omikuji" viewBox="0 0 24 24">/);
+  assert.match(read('src/css/style.css'), /grid-template-columns: repeat\(5, 1fr\)/);
+  assert.equal(bannerWanted({ screen: 'omikuji' }), false, 'おみくじの画面にはバナーを出さない');
+  assert.match(read('docs/design.md'), /おみくじ/, '広告のまとめの表に書く');
 });
 await test('お知らせ（トースト）は押せる部品に重ねない', () => {
   const ui = fs.readFileSync(path.join(ROOT, 'src/js/ui.js'), 'utf8');

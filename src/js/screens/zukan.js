@@ -1,12 +1,12 @@
 // 制覇図鑑：番付・統計・ジャンル図鑑・都道府県・バッジ、きせかえ（docs/design-v2.md 3-11、spec.md 11章）
 import { COLLECTIBLE_GENRES, GENRE_BY_KEY } from '../genres.js';
 import { PREFECTURES, prefFullName } from '../prefectures.js';
-import { RANKS, rankFor, badgesFor } from '../rank.js';
+import { RANKS, rankFor, badgesFor, badgesForDisplay } from '../rank.js';
 import { distanceKm } from '../geo.js';
 import { state } from '../state.js';
 import { esc, icon, genreBadge, openSheet, photoUrl } from '../ui.js';
-import { SKINS, SKIN_BY_KEY } from '../rewards.js';
-import { skinState, chooseSkin, offerSkin } from '../reward-ui.js';
+import { skinTitle } from '../rewards.js';
+import { currentSkins } from '../reward-ui.js';
 import * as pages from '../pages.js';
 
 const $ = sel => document.querySelector(sel);
@@ -26,8 +26,9 @@ export function renderZukan() {
   const pct = next ? Math.round((s.total - prevMin) / (next.min - prevMin) * 100) : 100;
   const idx = rank ? RANKS.indexOf(rank) : -1;
   const badges = badgesFor(s);
-  const skin = SKIN_BY_KEY[skinState().selected] || SKINS[0];
-  const rankHtml = `<section class="rank-card skin-${skin.key}" aria-label="番付">${skin.title ? `<div class="skin-title">${icon('sparkles', 's18')}${esc(skin.title)}</div>` : ''}<div class="row"><div><div class="lbl">いまの番付</div><div class="rank">${rank ? esc(rank.name) : '番付外'}</div></div>
+  const eff = currentSkins();
+  const title = skinTitle(eff);
+  const rankHtml = `<section class="rank-card skin-${eff.rank}" aria-label="番付">${title ? `<div class="skin-title">${icon('sparkles', 's18')}${esc(title)}</div>` : ''}<div class="row"><div><div class="lbl">いまの番付</div><div class="rank">${rank ? esc(rank.name) : '番付外'}</div></div>
       <div class="cups">これまで<br><b>${s.total}</b> 杯・<b>${s.shopCount}</b> 店</div></div>
     <div class="bar" aria-hidden="true"><span style="width:${pct}%"></span></div>
     <div class="next">${next ? `次の「${esc(next.name)}」まで あと ${toNext} 杯` : '最高位です。おめでとうございます！'}</div>
@@ -51,11 +52,15 @@ export function renderZukan() {
   const prefHtml = `<section id="z-pref" aria-label="都道府県の制覇"><div class="sec-head"><h2>都道府県の制覇</h2><span class="note">${s.prefs.size}/47・${s.shopCount}店</span></div>
     <div class="card pad12"><div class="pref-regions">${regions}</div>
     ${top.length ? `<ul class="pref-top">${top.map(([code, n]) => `<li><span>${esc(prefFullName(Number(code)))}</span><span><b>${n}</b>店（${s.prefCups[code] || 0}杯）</span></li>`).join('')}</ul>` : '<p class="sub">記録したお店の場所で数えます</p>'}</div></section>`;
+  // 段のあるバッジ（杯数・店の数）は「取ったもの＋次の1つ」を出し、その先は「ほか◯個」に畳む（押すと開く）
+  const disp = badgesForDisplay(s);
+  const badgeLi = b => `<li class="badge${b.earned ? ' earned' : ''}${b.next ? ' next' : ''}"><span class="b-ic">${icon(b.icon)}</span><span class="b-name">${esc(b.label)}</span><span class="b-left">${b.earned ? '取った！' : esc(b.left)}</span></li>`;
+  const folds = Object.entries(disp.folded).map(([g, list]) => `<details class="badge-fold"><summary>${g === 'cups' ? '杯数' : '店の数'}のバッジ ほか${list.length}個（最後は「${esc(list[list.length - 1].label)}」）</summary><ul class="badge-grid">${list.map(badgeLi).join('')}</ul></details>`).join('');
   const badgeHtml = `<section id="z-badge" aria-label="バッジ"><div class="sec-head"><h2>バッジ</h2><span class="note">${badges.filter(b => b.earned).length}/${badges.length}</span></div>
-    <ul class="badge-grid">${badges.map(b => `<li class="badge${b.earned ? ' earned' : ''}"><span class="b-ic">${icon(b.icon)}</span><span class="b-name">${esc(b.label)}</span><span class="b-left">${b.earned ? '取った！' : esc(b.left)}</span></li>`).join('')}</ul></section>`;
+    <ul class="badge-grid">${disp.shown.map(badgeLi).join('')}</ul>${folds}</section>`;
   // きせかえ（広告を見て1つずつ開ける。基本の機能は縛らない）
-  const skinBtn = `<div class="skin-row"><button type="button" class="btn btn-text" data-action="skins">${icon('palette')}きせかえ・称号</button></div>`;
-  $('#zukan').className = `wrap skin-${skin.key}`;
+  const skinBtn = `<div class="skin-row"><button type="button" class="btn btn-text" data-action="skins">${icon('palette')}きせかえ</button></div>`;
+  $('#zukan').className = `wrap skin-${eff.rank}`;
   $('#zukan').innerHTML = rankHtml + skinBtn + statsHtml + genreHtml + prefHtml + badgeHtml;
 }
 // ジャンルのシート：ひとこと・自分の記録・このジャンルの店を地図で探す
@@ -70,24 +75,4 @@ export async function openGenreSheet(key) {
   });
   if (v === 'map') { state.filter.genres = [key]; ctx.applyFilter(); pages.closeAllPages(); ctx.showTab('map'); }
   else if (v && v.startsWith('rec:')) pages.openRecordDetail(v.slice(4));
-}
-
-// ---------- 図鑑のきせかえ ----------
-export async function openSkinSheet() {
-  const st = skinState();
-  const v = await openSheet({
-    title: 'きせかえ・称号',
-    html: `<p class="sub mb12">番付のカードと図鑑の色が変わり、特別な称号が付きます。${ctx.isNative ? '広告を見て1つずつ開けられます' : '1つずつ開けられます（Web 版は広告なし）'}（記録や図鑑の機能は、きせかえが無くても全部使えます）。</p>
-      <div class="skin-list">${SKINS.map(k => {
-        const open = k.key === 'default' || st.unlocked.includes(k.key);
-        return `<button type="button" class="skin-item skin-${k.key}" data-value="${k.key}" aria-pressed="${st.selected === k.key}"><span class="swatch" aria-hidden="true"></span>
-          <span class="txt"><b>${esc(k.label)}</b>${k.title ? `<small>称号「${esc(k.title)}」</small>` : '<small>はじめの色</small>'}</span>
-          <span class="state">${st.selected === k.key ? `${icon('check', 's18')}使用中` : open ? '使う' : (ctx.isNative ? `${icon('gift', 's18')}広告を見て開ける` : `${icon('gift', 's18')}開ける`)}</span></button>`;
-      }).join('')}</div>`,
-  });
-  if (!v) return;
-  const skin = SKIN_BY_KEY[v];
-  if (!skin) return;
-  if (skin.key === 'default' || st.unlocked.includes(skin.key)) chooseSkin(skin.key);
-  else await offerSkin(skin);
 }

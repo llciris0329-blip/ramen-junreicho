@@ -2,7 +2,7 @@
 // ごほうびは3つ（2026-11-30 オーナー承認。docs/spec.md 11章）：
 //  1. ラーメンおみくじ：「今日の一杯」を1日1回無料。引き直しは広告を見て1回（広告を用意できないときは、その日1回だけ無料で引き直せる）
 //  2. 24時間広告なし：広告を見たら24時間、バナーと全画面広告を出さない
-//  3. 図鑑のきせかえ：番付のカードと図鑑の色・特別な称号。広告を見て1つずつ開ける（基本の機能は縛らない）
+//  3. きせかえ（1.0.9 から）：アプリの色・地図のピン・記録の枠・番付・称号・おみくじの絵柄の6カテゴリ、約30種。広告1回で選んだ1つを30日使える（基本の機能は縛らない）
 // Web 版は広告を出さないので、ごほうびは広告なしでそのまま渡す（24時間広告なしのボタンは出さない）。
 
 // ---------- 24時間広告なし ----------
@@ -60,25 +60,119 @@ export function pickOmikuji(shops, { genres = [], visits = {}, distance, exclude
 // おみくじのひとこと（当社オリジナル）
 export const OMIKUJI_LUCK = ['大吉', '中吉', '小吉', '吉', '末吉'];
 
-// ---------- 図鑑のきせかえ ----------
-// key：CSS の class（.skin-<key>）。title：番付のカードに出す特別な称号。基本（default）は最初から使える
+// ---------- きせかえ（1.0.9 から：カテゴリごと・30日） ----------
+// リワード広告1回で、選んだ1つが30日使える（使っている間にもう一度見ると、さらに30日のばす）。期限が切れたら自動で元に戻る。
+// 1.0.6〜1.0.8 で開けた番付の6種（kin・ai・matcha・sakura・sumi・yuzu）は、開けた人はずっと使える（perm）。
+// カテゴリごとに1つずつ同時に使える。どれも当社で作った色・形（他アプリ・実在の神社・キャラクターの画像や絵文字は使わない）
+export const SKIN_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
+export const SKIN_CATEGORIES = [
+  { key: 'theme', label: 'アプリの色', note: '上の帯・ボタン・選んだタブの色' },
+  { key: 'pin', label: '地図のピン', note: '選んだ店のピンの形' },
+  { key: 'frame', label: '記録の枠', note: '記録一覧の写真の枠' },
+  { key: 'rank', label: '番付・図鑑', note: '番付のカードの色と図鑑の杯数の色' },
+  { key: 'title', label: '称号', note: '番付のカードに付く称号' },
+  { key: 'omikuji', label: 'おみくじの絵柄', note: 'おみくじの画面のくじ箱' },
+];
+// title：番付のカードに出す称号（rank のものは 1.0.6 からの称号。title カテゴリを選んでいればそちらを出す）
 export const SKINS = [
-  { key: 'default', label: '朱（いつもの）', title: '' },
-  { key: 'kin', label: '金の番付', title: '黄金の箸' },
-  { key: 'ai', label: '藍染め', title: '藍の暖簾' },
-  { key: 'matcha', label: '抹茶', title: '一服の極み' },
-  { key: 'sakura', label: '桜', title: '花見の一杯' },
-  { key: 'sumi', label: '墨', title: '黒の求道者' },
-  { key: 'yuzu', label: '柚子', title: '香りの通' },
+  { key: 'default', cat: 'rank', label: '朱（いつもの）', title: '' },
+  { key: 'kin', cat: 'rank', label: '金の番付', title: '黄金の箸' },
+  { key: 'ai', cat: 'rank', label: '藍染め', title: '藍の暖簾' },
+  { key: 'matcha', cat: 'rank', label: '抹茶', title: '一服の極み' },
+  { key: 'sakura', cat: 'rank', label: '桜', title: '花見の一杯' },
+  { key: 'sumi', cat: 'rank', label: '墨', title: '黒の求道者' },
+  { key: 'yuzu', cat: 'rank', label: '柚子', title: '香りの通' },
+  { key: 'theme-ai', cat: 'theme', label: '藍' },
+  { key: 'theme-matcha', cat: 'theme', label: '抹茶' },
+  { key: 'theme-sumi', cat: 'theme', label: '墨' },
+  { key: 'theme-budo', cat: 'theme', label: '葡萄' },
+  { key: 'theme-kobai', cat: 'theme', label: '紅梅' },
+  { key: 'theme-kincha', cat: 'theme', label: '金茶' },
+  { key: 'pin-fuda', cat: 'pin', label: '木札' },
+  { key: 'pin-chochin', cat: 'pin', label: '提灯' },
+  { key: 'pin-hata', cat: 'pin', label: 'のぼり旗' },
+  { key: 'pin-donburi', cat: 'pin', label: 'どんぶり' },
+  { key: 'pin-hoshi', cat: 'pin', label: '星' },
+  { key: 'frame-kin', cat: 'frame', label: '金縁' },
+  { key: 'frame-shu', cat: 'frame', label: '朱の二重線' },
+  { key: 'frame-take', cat: 'frame', label: '竹' },
+  { key: 'frame-ten', cat: 'frame', label: '点線' },
+  { key: 'frame-sumi', cat: 'frame', label: '墨の太枠' },
+  { key: 'title-tabibito', cat: 'title', label: '称号「麺の旅人」', title: '麺の旅人' },
+  { key: 'title-tsu', cat: 'title', label: '称号「スープの通」', title: 'スープの通' },
+  { key: 'title-yatai', cat: 'title', label: '称号「屋台の灯」', title: '屋台の灯' },
+  { key: 'title-nyukon', cat: 'title', label: '称号「一杯入魂」', title: '一杯入魂' },
+  { key: 'title-kaedama', cat: 'title', label: '称号「替え玉名人」', title: '替え玉名人' },
+  { key: 'art-kin', cat: 'omikuji', label: '金の箱' },
+  { key: 'art-ai', cat: 'omikuji', label: '藍の箱' },
+  { key: 'art-shiraki', cat: 'omikuji', label: '白木の箱' },
+  { key: 'art-sumi', cat: 'omikuji', label: '墨の箱' },
 ];
 export const SKIN_BY_KEY = Object.fromEntries(SKINS.map(s => [s.key, s]));
-// 状態：{ unlocked: ['kin', ...], selected: 'kin' }
-export const normalizeSkins = st => {
-  const unlocked = [...new Set((st && Array.isArray(st.unlocked) ? st.unlocked : []).filter(k => SKIN_BY_KEY[k] && k !== 'default'))];
-  const sel = st && st.selected;
-  return { unlocked, selected: sel === 'default' || unlocked.includes(sel) ? sel : 'default' };
-};
-export const skinUnlocked = (st, key) => key === 'default' || normalizeSkins(st).unlocked.includes(key);
-// 広告を最後まで見た：その1つを開けて、すぐ使う
-export const unlockSkin = (st, key) => { const s = normalizeSkins(st); if (!SKIN_BY_KEY[key] || key === 'default') return s; return { unlocked: [...new Set([...s.unlocked, key])], selected: key }; };
-export const selectSkin = (st, key) => { const s = normalizeSkins(st); return skinUnlocked(s, key) ? { ...s, selected: key } : s; };
+export const LEGACY_SKINS = ['kin', 'ai', 'matcha', 'sakura', 'sumi', 'yuzu']; // 1.0.6〜1.0.8 の「ずっと使える」番付
+export const skinsOf = cat => SKINS.filter(s => s.cat === cat && s.key !== 'default');
+// 状態（v2）：{ v: 2, owned: { key: { perm: true } | { until: ミリ秒 } }, selected: { theme: key, pin: key, ... } }
+// 古い形（v1：{ unlocked: [...], selected: 'kin' }）も読む。開けていた番付はずっと使える（perm）
+export function normalizeSkins(st) {
+  const out = { v: 2, owned: {}, selected: {} };
+  if (st && Array.isArray(st.unlocked)) {
+    for (const k of st.unlocked) if (LEGACY_SKINS.includes(k)) out.owned[k] = { perm: true };
+    if (typeof st.selected === 'string' && out.owned[st.selected]) out.selected.rank = st.selected;
+    return out;
+  }
+  if (st && st.owned && typeof st.owned === 'object') {
+    for (const [k, v] of Object.entries(st.owned)) {
+      if (!SKIN_BY_KEY[k] || k === 'default' || !v) continue;
+      if (v.perm === true && LEGACY_SKINS.includes(k)) out.owned[k] = { perm: true }; // ずっと使えるのは古い6種だけ
+      else if (Number.isFinite(v.until)) out.owned[k] = { until: v.until };
+    }
+  }
+  if (st && st.selected && typeof st.selected === 'object') {
+    for (const c of SKIN_CATEGORIES) { const k = st.selected[c.key]; if (SKIN_BY_KEY[k] && SKIN_BY_KEY[k].cat === c.key) out.selected[c.key] = k; }
+  }
+  return out;
+}
+// 使えるか（ずっと使える／期限内）
+export function skinActive(st, key, now) {
+  if (key === 'default') return true;
+  const o = normalizeSkins(st).owned[key];
+  return !!o && (o.perm || now < o.until);
+}
+// 残りの日数（ずっと使えるものは Infinity、使えないものは 0）
+export function skinDaysLeft(st, key, now) {
+  const o = normalizeSkins(st).owned[key];
+  if (!o) return 0;
+  if (o.perm) return Infinity;
+  return now < o.until ? Math.ceil((o.until - now) / DAY_MS) : 0;
+}
+// いま使っているもの（カテゴリ → key。選んでいない・期限が切れたものは 'default'＝元の見た目）
+export function effectiveSkins(st, now) {
+  const s = normalizeSkins(st);
+  const out = {};
+  for (const c of SKIN_CATEGORIES) { const k = s.selected[c.key]; out[c.key] = k && skinActive(s, k, now) ? k : 'default'; }
+  return out;
+}
+// 広告を最後まで見た：その1つを30日使えるようにして、すぐ使う。期限内なら残りに30日足す。ずっと使えるものはそのまま
+export function grantSkin(st, key, now) {
+  const s = normalizeSkins(st);
+  const sk = SKIN_BY_KEY[key];
+  if (!sk || key === 'default') return s;
+  const o = s.owned[key];
+  if (!(o && o.perm)) s.owned[key] = { until: Math.max(now, o && Number.isFinite(o.until) ? o.until : now) + SKIN_DAYS * DAY_MS };
+  s.selected[sk.cat] = key;
+  return s;
+}
+// 選ぶ（使えるものだけ。'default' はそのカテゴリを元に戻す）
+export function selectSkin(st, cat, key, now) {
+  const s = normalizeSkins(st);
+  if (key === 'default') { delete s.selected[cat]; return s; }
+  const sk = SKIN_BY_KEY[key];
+  if (sk && sk.cat === cat && skinActive(s, key, now)) s.selected[cat] = key;
+  return s;
+}
+// 番付のカードに出す称号：称号のカテゴリを選んでいればそれ、なければ番付のきせかえの称号
+export function skinTitle(eff) {
+  if (eff.title !== 'default') return SKIN_BY_KEY[eff.title].title;
+  return (SKIN_BY_KEY[eff.rank] || {}).title || '';
+}

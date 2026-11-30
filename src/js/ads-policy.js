@@ -1,13 +1,17 @@
 // 広告を「出す／出さない」の決まり（docs/design.md の「4. 広告のまとめ」）。画面や AdMob に依存しない部分だけ（tools/test.mjs で確かめる）。
 
 // 上部バナーを出す画面。地図・記録の入力・店選び・店の追加・設定・同意・起動直後には出さない
-export const BANNER_SCREENS = new Set(['list', 'records', 'zukan', 'shop']);
+// 1.0.9（オーナーの要望）：地図にも出す。ただし検索欄とジャンルの段の下に、すき間をあけて置き、
+// 店カード・検索の候補・絞り込みシートが開いている間は隠す（地図の操作部品に重ねない。誤タップを誘わない）
+export const BANNER_SCREENS = new Set(['map', 'list', 'records', 'zukan', 'shop']);
 
 // いま上部バナーを出してよいか。ダイアログ（確認など）が開いている間は、ボタンに重ならないよう隠す
 // adFree：リワード広告を見て「24時間広告なし」の間（rewards.js）
-export function bannerWanted({ screen, dialogOpen = false, native = true, adFree = false }) {
+// mapOverlay：地図の画面で、店カード・検索の候補が開いている
+export function bannerWanted({ screen, dialogOpen = false, native = true, adFree = false, mapOverlay = false }) {
   if (!native) return false; // Web 版では広告を出さない
   if (adFree) return false;
+  if (screen === 'map' && mapOverlay) return false;
   if (dialogOpen) return false;
   return BANNER_SCREENS.has(screen);
 }

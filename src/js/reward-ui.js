@@ -2,7 +2,7 @@
 // 流れ：何がもらえるかを見せる確認 →「広告を見る」→ 最後まで見たら（onRewarded）ごほうび。
 // 途中で閉じたらごほうびなし。用意できないときは「今は広告を用意できません」と知らせる（おみくじは1日1回だけ無料で引き直せる）。
 // Web 版は広告を出さないので、確認のあとごほうびをそのまま渡す（24時間広告なしのボタンは出さない。もともと広告が無いため）。
-import { grantAdFree, isAdFree, adFreeLeftText, normalizeSkins, unlockSkin, selectSkin } from './rewards.js';
+import { grantAdFree, isAdFree, adFreeLeftText, normalizeSkins, grantSkin, selectSkin, effectiveSkins, SKIN_DAYS, SKIN_BY_KEY, skinActive } from './rewards.js';
 import { openDialog, esc, toast } from './ui.js';
 
 let ctx = null; // { native, updateBanner, onSkinChange }
@@ -68,15 +68,30 @@ export async function offerAdFree() {
   return true;
 }
 
-// ---------- 図鑑のきせかえ ----------
+// ---------- きせかえ（カテゴリごと・30日） ----------
 export const skinState = () => normalizeSkins(read('rj.skins', null));
-export function chooseSkin(key) { write('rj.skins', selectSkin(skinState(), key)); ctx.onSkinChange(); }
+export const currentSkins = (now = Date.now()) => effectiveSkins(skinState(), now);
+// 見た目に反映する（html の class：アプリの色・記録の枠。番付・称号・おみくじの絵柄は描くときに、地図のピンは onSkinChange で）
+export function applySkins() {
+  const eff = currentSkins();
+  const html = document.documentElement;
+  for (const c of [...html.classList]) if (/^(theme|frame)-/.test(c)) html.classList.remove(c);
+  if (eff.theme !== 'default') html.classList.add(eff.theme);
+  if (eff.frame !== 'default') html.classList.add(eff.frame);
+  return eff;
+}
+function changed() { write('rj.skins', skinState()); applySkins(); ctx.onSkinChange(); }
+export function chooseSkin(cat, key) { write('rj.skins', selectSkin(skinState(), cat, key, Date.now())); changed(); }
+// 「」で囲んだ名前（称号はもともと「」付きなので、そのまま）
+const quoted = label => (label.includes('「') ? label : `「${label}」`);
 export async function offerSkin(skin) {
-  const r = await watchReward({ title: `きせかえ「${skin.label}」`, gift: `図鑑の番付と色が「${skin.label}」になり、称号「${skin.title}」が付きます。いつでも元に戻せます。`, ok: '広告を見て開ける' });
+  const active = skinActive(skinState(), skin.key, Date.now());
+  const r = await watchReward({ title: `きせかえ${quoted(skin.label)}`, gift: active ? `${quoted(skin.label)}をさらに${SKIN_DAYS}日使えます。` : `${quoted(skin.label)}を${SKIN_DAYS}日間使えます（期限が来たら元の見た目に戻ります。記録などのデータは変わりません）。`, ok: '広告を見て使う' });
   if (r === 'unavailable') toast('今は広告を用意できません。時間をおいて試してください');
   if (r !== 'rewarded') return false;
-  write('rj.skins', unlockSkin(skinState(), skin.key));
-  ctx.onSkinChange();
-  toast(`「${skin.label}」を開けました`);
+  write('rj.skins', grantSkin(skinState(), skin.key, Date.now()));
+  changed();
+  toast(active ? `${quoted(skin.label)}を${SKIN_DAYS}日のばしました` : `${quoted(skin.label)}を${SKIN_DAYS}日使えます`);
   return true;
 }
+export const skinLabel = key => (SKIN_BY_KEY[key] || {}).label || '';

@@ -110,12 +110,16 @@ function consentDebugOptions() {
 }
 
 const GAP = 16; // バナーの下と画面の中身のすき間（16px 以上あける。誤タップを防ぐ）
-const ads = { init: null, ready: false, want: false, shown: false, created: false, height: 0, privacyRequired: false, counts: { banner: 0, interstitial: 0 } };
+const ads = { init: null, ready: false, want: false, offset: 0, margin: null, shown: false, created: false, height: 0, privacyRequired: false, counts: { banner: 0, interstitial: 0 } };
 // バナーの高さぶん、画面の上をあける（style.css の --ad-top）
+// 地図の画面（offset > 0）は、バナーを検索欄とジャンルの段の下に置くので、地図の上にバナーの高さ＋上下のすき間をあける（--ad-map）
 function applySpace() {
-  const h = ads.shown && ads.height ? ads.height + GAP : 0;
-  document.documentElement.style.setProperty('--ad-top', `${h}px`);
-  document.documentElement.classList.toggle('banner-on', h > 0); // バナーの近くの「広告を24時間消す」を出す
+  const on = ads.shown && ads.height > 0;
+  const onMap = on && ads.offset > 0;
+  document.documentElement.style.setProperty('--ad-top', `${on && !onMap ? ads.height + GAP : 0}px`);
+  document.documentElement.style.setProperty('--ad-map', `${onMap ? ads.height + GAP * 2 : 0}px`);
+  document.documentElement.classList.toggle('banner-on', on); // バナーの近くの「広告を24時間消す」を出す
+  window.dispatchEvent(new Event('rj-adspace')); // 地図の大きさを合わせ直す
 }
 // バナーの位置：上の帯（--header-h）のすぐ下。ステータスバーの高さはプラグインが足す
 const headerHeight = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h')) || 56;
@@ -124,11 +128,19 @@ let bannerQueue = Promise.resolve();
 function syncBanner() {
   bannerQueue = bannerQueue.then(async () => {
     if (!ads.ready) return;
-    if (ads.want && !ads.shown) {
+    // バナーの位置：上の帯のすぐ下。地図の画面では、検索欄とジャンルの段の下（offset ＝ 段の下の端＋すき間）
+    const margin = headerHeight() + ads.offset;
+    if (ads.want && ads.created && ads.margin !== margin) {
+      // 作ってあるバナーは、位置だけを変える（プラグインは同じ広告IDなら読み込み直さない）
+      await AdMob.showBanner({ adId: ADS.banner, adSize: 'ADAPTIVE_BANNER', position: 'TOP_CENTER', margin, isTesting: IS_TEST_ADS });
+      ads.margin = margin;
+      if (!ads.shown) await AdMob.resumeBanner();
+      ads.shown = true;
+    } else if (ads.want && !ads.shown) {
       if (ads.created) await AdMob.resumeBanner();
       else {
-        await AdMob.showBanner({ adId: ADS.banner, adSize: 'ADAPTIVE_BANNER', position: 'TOP_CENTER', margin: headerHeight(), isTesting: IS_TEST_ADS });
-        ads.created = true; ads.counts.banner++;
+        await AdMob.showBanner({ adId: ADS.banner, adSize: 'ADAPTIVE_BANNER', position: 'TOP_CENTER', margin, isTesting: IS_TEST_ADS });
+        ads.created = true; ads.counts.banner++; ads.margin = margin;
       }
       ads.shown = true;
     } else if (!ads.want && ads.shown) {
@@ -140,7 +152,9 @@ function syncBanner() {
   return bannerQueue;
 }
 // バナーを出したい（true）・隠したい（false）。広告の準備ができていなければ、できたときに合わせる
-export function setBannerWanted(want) { ads.want = !!want; return syncBanner(); }
+// offset：上の帯の下の端からバナーの上の端までの高さ（地図の画面だけ。ほかの画面は 0）
+export function setBannerWanted(want, { offset = 0 } = {}) { ads.want = !!want; if (want) ads.offset = Math.max(0, Math.round(offset)); return syncBanner(); }
+export const BANNER_GAP = GAP;
 
 // 起動時に1回：同意（UMP）→ 広告の初期化。13歳以上向けのアプリとして扱う（子ども向けの扱いはしない）
 // beforeConsentForm：同意フォームを出す前に待つもの（初回の「現在地を使いますか？」と権限の確認が終わるまで。画面が重ならないように）。
