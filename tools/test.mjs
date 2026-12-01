@@ -570,7 +570,7 @@ await test('1.0.8：ダイアログを開いたらお知らせを消す・リワ
 await test('1.0.14（QA 16回目）：店の詳細の押しても閉じない範囲・位置を変えるときは隠してから・タブ側ですき間を吸収・「上のバナー」の文言', () => {
   const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
   const n = read('src/js/native.js');
-  assert.match(n, /const base = window\.innerHeight - navBarHeight\(\) - ads\.offset;/, '画面の下の端（ナビゲーションバーの上）基準');
+  assert.match(n, /const base = window\.innerHeight - navBarHeight\(\) - ads\.offset - \(ads\.extra \|\| 0\);/, '画面の下の端（ナビゲーションバーの上）基準');
   assert.match(n, /if \(ads\.created && ads\.margin !== margin\) \{\n\s*if \(ads\.shown\) \{ await AdMob\.hideBanner\(\); ads\.shown = false; \}/, '位置を変える前に隠す');
   assert.match(read('src/css/style.css'), /\.tabs::before \{[^}]*top: -2px;/, 'タブ側で端数のすき間を吸収');
   for (const f of ['src/js/reward-ui.js', 'src/js/ads-policy.js', 'src/js/ui.js', 'src/js/app.js', 'src/js/native.js']) assert.ok(!/上部バナー|上のバナー/.test(read(f)), f);
@@ -592,7 +592,11 @@ await test('1.0.10（QA 12回目）：地図のバナーの場所はあけたま
   const n = read('src/js/native.js');
   // 1.0.12：バナーを出す画面すべてで、場所は常にあけたまま（隠している・待っている・読み込む前も）
   // 1.0.13：バナーは下のタブのすぐ上（すき間なし）。場所は中身の下側にあける
-  assert.match(n, /setProperty\('--ad-bottom', `\$\{ads\.reserveOn \? h : 0\}px`\)/);
+  assert.match(n, /setProperty\('--ad-bottom', `\$\{ads\.reserveOn \? h \+ BOTTOM_GAP \* 2 \+ \(ads\.extra \|\| 0\) : 0\}px`\)/, '1.0.15：上下に押せないすき間');
+  assert.match(n, /export const BOTTOM_GAP = 12;/);
+  assert.match(n, /const margin = await pluginMargin\(\);/, 'プラグインが足す高さを差し引いた margin');
+  assert.match(n, /if \(r && r\.ok\) added = r\.ime \? 0 : Number\(r\.bottom\) \|\| 0;/, 'キーボードが出ている間はプラグインは足さない');
+  assert.match(read('android/app/src/main/java/io/github/fullmoonsatoshisudo/ramenjunreicho/MainActivity.java'), /registerPlugin\(InsetsPlugin\.class\);/);
   assert.ok(!/TOP_CENTER/.test(n) && (n.match(/position: 'BOTTOM_CENTER'/g) || []).length === 2, 'バナーは下に付ける');
   assert.match(read('src/js/app.js'), /native\.setBannerReserve\(!adFreeView && !native\.adsUnavailable\(\)\)/, 'あけるかはタブを替えたとき・起動時にだけ決める');
   assert.equal((read('src/js/app.js').match(/setBannerReserve\(/g) || []).length, 1, 'ほかの所では決め直さない');

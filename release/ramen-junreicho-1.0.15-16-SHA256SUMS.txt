@@ -1,0 +1,2 @@
+4b10de0264352a0e78a8d768c0120d8b402544869e8740c3ac6604e3d3c87695  ramen-junreicho-1.0.15-16-debug.apk
+9720d6abc7e92427afc1b0ebc1958f85247e06dd03c4c659ea01c70dcb1da5c1  ramen-junreicho-1.0.15-16-release-unsigned.aab

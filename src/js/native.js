@@ -14,7 +14,8 @@ const Geolocation = reg('Geolocation');
 const Filesystem = reg('Filesystem');
 const Share = reg('Share');
 const Camera = reg('Camera');
-const Album = reg('Album'); // アプリの中の小さなプラグイン（android/app/.../AlbumPlugin.java）：写真をアルバムに保存する
+const Album = reg('Album');
+const Insets = reg('Insets'); // アプリの中の小さなプラグイン（android/app/.../InsetsPlugin.java）：システムバーの高さ（dp） // アプリの中の小さなプラグイン（android/app/.../AlbumPlugin.java）：写真をアルバムに保存する
 
 // ---------- 戻るボタン ----------
 export function onBackButton(handler) { App.addListener('backButton', handler); }
@@ -109,7 +110,8 @@ function consentDebugOptions() {
   return {};
 }
 
-const GAP = 16; // バナーの下と画面の中身のすき間（16px 以上あける。誤タップを防ぐ）
+const GAP = 16; // 押しても閉じない範囲を、バナーの上下にどれだけ広げるか
+export const BOTTOM_GAP = 12; // 下のバナーと、下のタブ（またはナビゲーションバー）・上の中身の間の、押せないすき間（1.0.15）
 const ads = { init: null, ready: false, want: false, offset: 0, reserveOn: false, failed: false, margin: null, shown: false, created: false, height: 0, privacyRequired: false, counts: { banner: 0, interstitial: 0 } };
 // バナーの高さぶん、画面の上をあける（style.css の --ad-top）
 // バナーの場所は、バナーを出す画面すべてで常にあけておく（1.0.12。QA 14回目）。隠している間・待っている間・読み込む前も、
@@ -121,8 +123,8 @@ const estimateBannerHeight = () => Math.max(50, Math.min(90, Math.round(window.i
 function applySpace() {
   const on = ads.shown && ads.height > 0;
   const h = ads.height || estimateBannerHeight();
-  // 1.0.13（オーナーの指示）：バナーは下のタブのすぐ上に、すき間なしで置く。中身の下側にバナーの高さをあける（--ad-bottom）
-  document.documentElement.style.setProperty('--ad-bottom', `${ads.reserveOn ? h : 0}px`);
+  // 1.0.15（審査6回目の推薦案）：バナーは下のタブの上に、上下とも 12px の押せないすき間をあけて置く。中身の下側に「すき間＋バナー＋すき間」をあける
+  document.documentElement.style.setProperty('--ad-bottom', `${ads.reserveOn ? h + BOTTOM_GAP * 2 + (ads.extra || 0) : 0}px`);
   document.documentElement.style.setProperty('--ad-top', '0px');
   document.documentElement.style.setProperty('--ad-map', '0px');
   document.documentElement.classList.toggle('banner-on', on); // バナーの近くの「広告を24時間消す」を押せるようにする
@@ -146,7 +148,7 @@ function syncBanner() {
     if (!ads.ready) return;
     // バナーの位置（1.0.13）：画面の下から offset（下のタブの高さ。タブの無い店の詳細のページは 0）の所に、下の端を付ける。
     // Android のナビゲーションバーの高さは、プラグインが margin に足す（AdMob.java の insets の処理。SystemBars の insetsHandling: css）
-    const margin = ads.offset;
+    const margin = await pluginMargin();
     // 位置を変えるとき（地図⇔店の詳細など）は、いったん隠してから新しい位置に置き、出し直すのは決まり（1秒・指が離れてから）に従う。
     // 出したまま位置を変えると、ナビゲーションバーの高さを足し直すまでの1コマ、ずれた所に見えることがあるため（QA 16回目）
     if (ads.created && ads.margin !== margin) {
@@ -180,7 +182,7 @@ function syncBanner() {
   return bannerQueue;
 }
 // バナーを出したい（true）・隠したい（false）。広告の準備ができていなければ、できたときに合わせる
-// offset：画面の下（ナビゲーションバーの上）からバナーの下の端までの高さ（下のタブの高さ。タブの無いページは 0）
+// offset：画面の下（CSS のナビゲーションバーの上）からバナーの下の端までの高さ（下のタブの高さ＋すき間 12。タブの無いページはすき間 12 だけ）
 // eligible：ダイアログを閉じたら出す画面か（ダイアログの幕の「バナーの場所」を押しても閉じないようにするため）
 export function setBannerWanted(want, { offset = 0, eligible = want } = {}) {
   ads.want = !!want; ads.eligible = !!eligible;
@@ -190,6 +192,22 @@ export function setBannerWanted(want, { offset = 0, eligible = want } = {}) {
 export const BANNER_GAP = GAP;
 // バナーの場所（画面の上からの位置。CSS の px）。まだ作っていない・24時間広告なしのときは null。
 // ダイアログ・シートの暗い幕のうち、この範囲を押しても閉じない（閉じた直後にそこへバナーが出るのを防ぐ）
+// プラグインに渡す margin：CSS で決めたバナーの下の端（画面の下 − CSS のナビゲーションバー − offset）に置くため、
+// プラグインが自分で足す高さ（InsetsPlugin で読む。キーボードが出ている間は足さない）を差し引く。
+// CSS とプラグインで高さが食い違っても、二重に足したり足りなかったりしない（審査6回目 必ず2）。読めなければ CSS と同じとみなす
+async function pluginMargin() {
+  const css = navBarHeight();
+  let added = css;
+  try {
+    const r = await withTimeout(Insets.get(), 1500);
+    if (r && r.ok) added = r.ime ? 0 : Number(r.bottom) || 0;
+  } catch { /* 読めないときは CSS と同じ */ }
+  const m = Math.ceil(ads.offset + css - added);
+  // プラグインが足す高さが offset＋CSS より大きい（margin を負にできない）ときは、バナーがその分上に来るので、中身の下側を広げてよける
+  const extra = Math.max(0, -m);
+  if (extra !== ads.extra) { ads.extra = extra; applySpace(); }
+  return Math.max(0, m);
+}
 // ナビゲーションバーの高さ（CSS の --sab。下のタブの高さ − --tab-h で測る）
 function navBarHeight() {
   const tabs = document.querySelector('.tabs');
@@ -199,7 +217,7 @@ function navBarHeight() {
 export function bannerZone() {
   if (!ads.created || !ads.height || !ads.eligible) return null;
   // バナーの下の端：タブのある画面はタブの上の端、タブの無いページ（店の詳細）は「画面の下の端 − ナビゲーションバー」
-  const base = window.innerHeight - navBarHeight() - ads.offset;
+  const base = window.innerHeight - navBarHeight() - ads.offset - (ads.extra || 0);
   return { top: base - ads.height - GAP, bottom: base + GAP };
 }
 

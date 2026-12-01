@@ -49,7 +49,8 @@ function updateBanner() {
   if (adFreeNow()) adFreeView = true;
   const adFree = adFreeView;
   // バナーは下のタブのすぐ上（offset＝タブの高さ）。タブを覆う店の詳細のページでは、画面のいちばん下（offset 0）
-  const offset = pages.topPageType() ? 0 : tabBarHeight();
+  // 1.0.15：タブ（タブの無いページはナビゲーションバー）との間に 12px の押せないすき間
+  const offset = (pages.topPageType() ? 0 : tabBarHeight()) + native.BOTTOM_GAP;
   const eligible = bannerWanted({ screen, native: true, adFree });
   native.setBannerWanted(bannerWanted({ screen, dialogOpen: dialogOpen(), native: true, adFree }), { offset, eligible });
 }
