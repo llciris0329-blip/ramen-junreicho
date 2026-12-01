@@ -740,9 +740,10 @@ try {
   });
   await ctxN.close();
   // 1.0.13：ナビゲーションバー・ステータスバーの高さを変えても（inset を模擬）、バナーは下のタブのすぐ上
-  // [CSS のナビゲーションバー, ステータスバー, プラグインが足す高さ]。後ろ3つは、CSS とプラグインで高さが食い違う場合（審査6回目 必ず2）
-  for (const [nav, status, navP] of [[0, 0, 0], [48, 24, 48], [24, 40, 24], [48, 24, 0], [48, 0, 24], [0, 24, 48]]) {
-    const ctxI = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'ja-JP' });
+  // [CSS のナビゲーションバー, ステータスバー, プラグインが足す高さ, 画面の高さ, 場面]。Capacitor の SystemBars は、CSS の値とプラグインに渡す
+  // inset を同じ値から作るので（1.0.16。spec 22章）、両方は同じになる。古い WebView（139 以下）は decor に余白を付けて、どちらも 0（画面が低くなる）
+  for (const [nav, status, navP, vh, scene] of [[0, 0, 0, 844, 'システムバーなし'], [48, 24, 48, 844, '新しい WebView・3ボタン'], [24, 40, 24, 844, '新しい WebView・ジェスチャー'], [0, 0, 0, 772, '古い WebView・3ボタン（decor に余白）'], [0, 0, 0, 804, '古い WebView・ジェスチャー']]) {
+    const ctxI = await browser.newContext({ viewport: { width: 390, height: vh }, locale: 'ja-JP' });
     await ctxI.addInitScript(mockInit);
     await ctxI.addInitScript(p => { window.__mock.navP = p; }, navP);
     await ctxI.addInitScript(([b, t]) => { document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.setProperty('--safe-area-inset-bottom', `${b}px`); document.documentElement.style.setProperty('--safe-area-inset-top', `${t}px`); }); }, [nav, status]);
@@ -764,7 +765,7 @@ try {
         const fabB = fab && fab.offsetParent ? fab.getBoundingClientRect().bottom : 0;
         return { gap: Math.round(tabs.top - bottom), screenBottom: Math.round(scr.bottom), top: Math.round(top), fabB: Math.round(fabB), creditB: Math.round(document.querySelector('.map-credit').getBoundingClientRect().bottom) };
       });
-      check(`inset（CSS ${nav}・プラグイン ${navP}・ステータス ${status}）：${tab}：タブとの間 12px・中身との間 12px 以上（重ならない）`, Math.abs(r.gap - 12) <= 1 && r.screenBottom <= r.top - 11 && r.fabB <= r.top - 11 && (tab !== 'map' || r.creditB <= r.top - 11), JSON.stringify(r));
+      check(`${scene}（CSS ${nav}・プラグイン ${navP}）：${tab}：タブとの間 12px・中身との間 12px 以上（重ならない）`, Math.abs(r.gap - 12) <= 1 && r.screenBottom <= r.top - 11 && r.fabB <= r.top - 11 && (tab !== 'map' || r.creditB <= r.top - 11), JSON.stringify(r));
       const zoneOk = await pi.evaluate(async () => {
         const c = window.__mock.calls.filter(x => x[0] === 'showBanner').pop();
         const sab = window.__mock.navP; // プラグインが実際に足す高さで、バナーの本当の位置を出す
@@ -772,8 +773,8 @@ try {
         const z = (await import('./js/native.js')).bannerZone();
         return z && Math.abs(z.top - (top - 16)) <= 1 && Math.abs(z.bottom - (bottom + 16)) <= 1 ? 'ok' : JSON.stringify({ z, top, bottom });
       });
-      check(`inset（CSS ${nav}・プラグイン ${navP}）：${tab}：押しても閉じない範囲＝実際のバナーの位置±16px`, zoneOk === 'ok', zoneOk);
-      if (tab === 'map' && nav === 48 && navP === 0) await pi.screenshot({ path: path.join(OUT, 'web-55-banner-bottom-inset.png') });
+      check(`${scene}：${tab}：押しても閉じない範囲＝実際のバナーの位置±16px`, zoneOk === 'ok', zoneOk);
+      if (tab === 'map' && nav === 48) await pi.screenshot({ path: path.join(OUT, 'web-55-banner-bottom-inset.png') });
     }
     // 店の詳細（タブの無いページ）：バナーは画面の下（ナビゲーションバーの上）、押しても閉じない範囲もそこ
     await pi.evaluate(async () => { const id = window.__rj.state.shops[2].id; (await import('./js/pages.js')).openShop(id); });
@@ -788,7 +789,7 @@ try {
       const calls = window.__mock.calls.slice(-4).map(x => x[0]);
       return { margin: c[1], navGap: Math.round(innerHeight - sab - bottom), zoneOk: !!z && Math.abs(z.top - (top - 16)) <= 1 && Math.abs(z.bottom - (bottom + 16)) <= 1, scrollAbove: Math.round(sc.bottom) <= Math.round(top) - 11, hideFirst: calls.indexOf('hideBanner') >= 0 && calls.indexOf('hideBanner') < calls.lastIndexOf('showBanner'), calls };
     });
-    check(`inset（CSS ${nav}・プラグイン ${navP}）：店の詳細：ナビゲーションバーとの間 12px・押しても閉じない範囲もそこ・中身はバナーの上・位置を変える前に隠す`, Math.abs(shopZ.navGap - 12 - Math.max(nav - navP, -12)) <= 1 && shopZ.zoneOk && shopZ.scrollAbove && shopZ.hideFirst, JSON.stringify(shopZ));
+    check(`${scene}：店の詳細：ナビゲーションバーとの間 12px・押しても閉じない範囲もそこ・中身はバナーの上・位置を変える前に隠す`, Math.abs(shopZ.navGap - 12 - Math.max(nav - navP, -12)) <= 1 && shopZ.zoneOk && shopZ.scrollAbove && shopZ.hideFirst, JSON.stringify(shopZ));
     await ctxI.close();
   }
 

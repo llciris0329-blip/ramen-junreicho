@@ -14,8 +14,7 @@ const Geolocation = reg('Geolocation');
 const Filesystem = reg('Filesystem');
 const Share = reg('Share');
 const Camera = reg('Camera');
-const Album = reg('Album');
-const Insets = reg('Insets'); // アプリの中の小さなプラグイン（android/app/.../InsetsPlugin.java）：システムバーの高さ（dp） // アプリの中の小さなプラグイン（android/app/.../AlbumPlugin.java）：写真をアルバムに保存する
+const Album = reg('Album'); // アプリの中の小さなプラグイン（android/app/.../AlbumPlugin.java）：写真をアルバムに保存する
 
 // ---------- 戻るボタン ----------
 export function onBackButton(handler) { App.addListener('backButton', handler); }
@@ -124,7 +123,7 @@ function applySpace() {
   const on = ads.shown && ads.height > 0;
   const h = ads.height || estimateBannerHeight();
   // 1.0.15（審査6回目の推薦案）：バナーは下のタブの上に、上下とも 12px の押せないすき間をあけて置く。中身の下側に「すき間＋バナー＋すき間」をあける
-  document.documentElement.style.setProperty('--ad-bottom', `${ads.reserveOn ? h + BOTTOM_GAP * 2 + (ads.extra || 0) : 0}px`);
+  document.documentElement.style.setProperty('--ad-bottom', `${ads.reserveOn ? h + BOTTOM_GAP * 2 : 0}px`);
   document.documentElement.style.setProperty('--ad-top', '0px');
   document.documentElement.style.setProperty('--ad-map', '0px');
   document.documentElement.classList.toggle('banner-on', on); // バナーの近くの「広告を24時間消す」を押せるようにする
@@ -192,21 +191,14 @@ export function setBannerWanted(want, { offset = 0, eligible = want } = {}) {
 export const BANNER_GAP = GAP;
 // バナーの場所（画面の上からの位置。CSS の px）。まだ作っていない・24時間広告なしのときは null。
 // ダイアログ・シートの暗い幕のうち、この範囲を押しても閉じない（閉じた直後にそこへバナーが出るのを防ぐ）
-// プラグインに渡す margin：CSS で決めたバナーの下の端（画面の下 − CSS のナビゲーションバー − offset）に置くため、
-// プラグインが自分で足す高さ（InsetsPlugin で読む。キーボードが出ている間は足さない）を差し引く。
-// CSS とプラグインで高さが食い違っても、二重に足したり足りなかったりしない（審査6回目 必ず2）。読めなければ CSS と同じとみなす
+// プラグインに渡す margin（1.0.16）：offset をそのまま渡す。AdMob のプラグインは、自分の枠に届いた inset（ナビゲーションバー）を足す。
+// その inset は、Capacitor の SystemBars（insetsHandling: css）が子に渡す値で、CSS の --safe-area-inset-bottom も同じ値から作られる
+// （SystemBars.java の initWindowInsetsListener：同じ newInsets を返し、injectSafeAreaCSS に渡す。古い WebView では decor に余白を付け、
+// どちらも 0。キーボードが出ている間は、どちらも 0）。だから「CSS のナビゲーションバー＝プラグインが足す高さ」になり、補正は要らない。
+// 1.0.15 の補正（InsetsPlugin でルートの inset を読んで差し引く）は、古い WebView でルートの値（48）と実際に足す値（0）が違い、
+// バナーがタブに重なったのでやめた（QA 18回目 高-1）。端数（CSS は整数に切り捨て）の1px 未満のずれは、タブの上の線で吸収する
 async function pluginMargin() {
-  const css = navBarHeight();
-  let added = css;
-  try {
-    const r = await withTimeout(Insets.get(), 1500);
-    if (r && r.ok) added = r.ime ? 0 : Number(r.bottom) || 0;
-  } catch { /* 読めないときは CSS と同じ */ }
-  const m = Math.ceil(ads.offset + css - added);
-  // プラグインが足す高さが offset＋CSS より大きい（margin を負にできない）ときは、バナーがその分上に来るので、中身の下側を広げてよける
-  const extra = Math.max(0, -m);
-  if (extra !== ads.extra) { ads.extra = extra; applySpace(); }
-  return Math.max(0, m);
+  return Math.max(0, Math.ceil(ads.offset));
 }
 // ナビゲーションバーの高さ（CSS の --sab。下のタブの高さ − --tab-h で測る）
 function navBarHeight() {
@@ -217,7 +209,7 @@ function navBarHeight() {
 export function bannerZone() {
   if (!ads.created || !ads.height || !ads.eligible) return null;
   // バナーの下の端：タブのある画面はタブの上の端、タブの無いページ（店の詳細）は「画面の下の端 − ナビゲーションバー」
-  const base = window.innerHeight - navBarHeight() - ads.offset - (ads.extra || 0);
+  const base = window.innerHeight - navBarHeight() - ads.offset;
   return { top: base - ads.height - GAP, bottom: base + GAP };
 }
 

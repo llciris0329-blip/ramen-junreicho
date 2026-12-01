@@ -10,7 +10,7 @@ import { albumOn } from './record.js';
 import { mapDarkOn } from '../map.js';
 import { adFreeLeft } from '../reward-ui.js';
 
-const APP_VERSION = '1.0.15';
+const APP_VERSION = '1.0.16';
 const CONTACT = 'llciris0329@gmail.com';
 
 // ---------- 設定・このアプリについて（見出し＋行のリスト） ----------
