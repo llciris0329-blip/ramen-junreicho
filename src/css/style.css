@@ -19,7 +19,7 @@
   --shadow-2: 0 6px 20px rgba(60, 30, 20, .18);
   --header-h: 56px;
   --tab-h: 68px;
-  --ad-top: 0px;     /* 上部バナーが出ている間の高さ（native.js が入れる） */
+  --ad-top: 0px;     /* 1.0.12 までの上のバナーの高さ（1.0.13 からは使わず 0。下のバナーは --ad-bottom） */
   /* Android アプリでは Capacitor が --safe-area-inset-* を入れる。ブラウザでは env() を使う */
   --sat: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
   --sab: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
@@ -73,7 +73,7 @@ svg.i.off { fill: var(--line); stroke: var(--line); }
 
 /* ---------- 画面（タブ） ---------- */
 main { position: fixed; top: calc(var(--header-h) + var(--sat)); bottom: calc(var(--tab-h) + var(--sab)); left: 0; right: 0; }
-/* 上部バナーが出ているときは、スクロールする範囲そのものをバナーの下から始める（中身がバナーの下にもぐらない） */
+/* （1.0.12 まで）上のバナーが出ているときは、スクロールする範囲そのものをバナーの下から始める（中身がバナーの下にもぐらない） */
 .screen { position: absolute; top: var(--ad-top); left: 0; right: 0; bottom: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-top: 6px; }
 .screen > .wrap, .page-body { max-width: 720px; margin: 0 auto; }
 #screen-map { top: 0; overflow: hidden; display: flex; flex-direction: column; padding-top: 6px; } /* 地図のバナーは画面の上ではなく、検索欄とジャンルの段の下（.mapwrap の上） */
@@ -568,3 +568,4 @@ html.frame-sumi .rec-photo { outline: 5px solid #2A2523; outline-offset: -5px; }
 /* 1.0.13（オーナーの指示）：バナーは下のタブのすぐ上に、すき間なし。バナーを出す画面は、下側にバナーの高さをあける（--ad-bottom） */
 .screen { bottom: var(--ad-bottom, 0px); }
 #screen-omikuji { bottom: 0; }
+.tabs::before { content: ""; position: absolute; left: 0; right: 0; top: -2px; height: 2px; background: var(--line); } /* 下のバナーとの間に1px 未満のすき間ができても、タブの線でふさぐ（inset の端数。QA 16回目） */

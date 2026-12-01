@@ -567,11 +567,19 @@ await test('1.0.8：ダイアログを開いたらお知らせを消す・リワ
   assert.match(n, /export const showRewarded = \(\) => withFullScreenLock\('busy'/, '全画面広告とリワードは共通の鍵');
   assert.match(read('src/js/screens/omikuji.js'), /if \(r !== 'rewarded' && r !== 'unavailable'\) return;/, 'ほかの広告の途中なら、無料の引き直しも使わない');
 });
+await test('1.0.14（QA 16回目）：店の詳細の押しても閉じない範囲・位置を変えるときは隠してから・タブ側ですき間を吸収・「上のバナー」の文言', () => {
+  const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  const n = read('src/js/native.js');
+  assert.match(n, /const base = window\.innerHeight - navBarHeight\(\) - ads\.offset;/, '画面の下の端（ナビゲーションバーの上）基準');
+  assert.match(n, /if \(ads\.created && ads\.margin !== margin\) \{\n\s*if \(ads\.shown\) \{ await AdMob\.hideBanner\(\); ads\.shown = false; \}/, '位置を変える前に隠す');
+  assert.match(read('src/css/style.css'), /\.tabs::before \{[^}]*top: -2px;/, 'タブ側で端数のすき間を吸収');
+  for (const f of ['src/js/reward-ui.js', 'src/js/ads-policy.js', 'src/js/ui.js', 'src/js/app.js', 'src/js/native.js']) assert.ok(!/上部バナー|上のバナー/.test(read(f)), f);
+});
 await test('1.0.11（QA 13回目）：バナーを出し直すのは指の操作から1秒後・幕のバナーの場所は押しても閉じない・広告なしが切れてもその場で出さない', () => {
   const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
   const n = read('src/js/native.js'), app = read('src/js/app.js'), ui = read('src/js/ui.js');
   assert.match(n, /if \(ads\.want && !ads\.shown\) \{\n\s*const wait = showGate\(\);/, '出す前に必ず共通の決まりを通す');
-  assert.equal((n.match(/AdMob\.resumeBanner\(\)|AdMob\.showBanner\(/g) || []).length, 4, 'バナーを出す呼び出しは syncBanner の中だけ');
+  assert.equal((n.match(/AdMob\.resumeBanner\(\)|AdMob\.showBanner\(/g) || []).length, 3, 'バナーを出す呼び出しは syncBanner の中だけ');
   assert.ok(n.indexOf('const wait = showGate()') < n.indexOf('await AdMob.resumeBanner()'), '決まりを通してから出す');
   assert.match(app, /const BANNER_SHOW_DELAY_MS = 1000;/);
   assert.match(app, /if \(touch\.down\) return 250;/, '指が触れている間は出さない');

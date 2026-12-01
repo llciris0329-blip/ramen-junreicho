@@ -59,7 +59,7 @@ export const adFreeLeft = (now = Date.now()) => adFreeLeftText(adFreeUntil(), no
 export async function offerAdFree() {
   if (!ctx.native) return false;
   if (adFreeNow()) { toast(`広告なしの時間です（${adFreeLeft()}）`); return false; }
-  const r = await watchReward({ title: '広告を24時間消す', gift: 'これから24時間、上のバナーと記録の保存後の全画面広告が出なくなります。' });
+  const r = await watchReward({ title: '広告を24時間消す', gift: 'これから24時間、画面の下のバナーと記録の保存後の全画面広告が出なくなります。' });
   if (r === 'unavailable') toast('今は広告を用意できません。時間をおいて試してください');
   if (r !== 'rewarded') return false;
   write('rj.adFreeUntil', grantAdFree(Date.now()));

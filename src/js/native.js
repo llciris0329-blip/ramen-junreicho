@@ -1,5 +1,5 @@
 // Android アプリ（Capacitor）の中でだけ使う部品。Web 版では読み込まない（app.js がアプリの中のときだけ import する）。
-// ・広告（AdMob：@capacitor-community/admob）：同意（UMP）・上部バナー・全画面広告・プライバシー設定
+// ・広告（AdMob：@capacitor-community/admob）：同意（UMP）・下のバナー（タブのすぐ上）・全画面広告・リワード広告・プライバシー設定
 // ・現在地（@capacitor/geolocation）
 // ・書き出したファイルの共有（@capacitor/filesystem・@capacitor/share）
 // ・Android の戻るボタン
@@ -147,6 +147,14 @@ function syncBanner() {
     // バナーの位置（1.0.13）：画面の下から offset（下のタブの高さ。タブの無い店の詳細のページは 0）の所に、下の端を付ける。
     // Android のナビゲーションバーの高さは、プラグインが margin に足す（AdMob.java の insets の処理。SystemBars の insetsHandling: css）
     const margin = ads.offset;
+    // 位置を変えるとき（地図⇔店の詳細など）は、いったん隠してから新しい位置に置き、出し直すのは決まり（1秒・指が離れてから）に従う。
+    // 出したまま位置を変えると、ナビゲーションバーの高さを足し直すまでの1コマ、ずれた所に見えることがあるため（QA 16回目）
+    if (ads.created && ads.margin !== margin) {
+      if (ads.shown) { await AdMob.hideBanner(); ads.shown = false; }
+      await AdMob.showBanner({ adId: ADS.banner, adSize: 'ADAPTIVE_BANNER', position: 'BOTTOM_CENTER', margin, isTesting: IS_TEST_ADS });
+      ads.margin = margin;
+      if (!ads.want) { applySpace(); return; }
+    }
     if (ads.want && !ads.shown) {
       const wait = showGate();
       if (wait > 0) {
@@ -156,13 +164,7 @@ function syncBanner() {
         return;
       }
     }
-    if (ads.want && ads.created && ads.margin !== margin) {
-      // 作ってあるバナーは、位置だけを変える（プラグインは同じ広告IDなら読み込み直さない）
-      await AdMob.showBanner({ adId: ADS.banner, adSize: 'ADAPTIVE_BANNER', position: 'BOTTOM_CENTER', margin, isTesting: IS_TEST_ADS });
-      ads.margin = margin;
-      if (!ads.shown) await AdMob.resumeBanner();
-      ads.shown = true;
-    } else if (ads.want && !ads.shown) {
+    if (ads.want && !ads.shown) {
       if (ads.created) await AdMob.resumeBanner();
       else {
         await AdMob.showBanner({ adId: ADS.banner, adSize: 'ADAPTIVE_BANNER', position: 'BOTTOM_CENTER', margin, isTesting: IS_TEST_ADS });
@@ -188,11 +190,16 @@ export function setBannerWanted(want, { offset = 0, eligible = want } = {}) {
 export const BANNER_GAP = GAP;
 // バナーの場所（画面の上からの位置。CSS の px）。まだ作っていない・24時間広告なしのときは null。
 // ダイアログ・シートの暗い幕のうち、この範囲を押しても閉じない（閉じた直後にそこへバナーが出るのを防ぐ）
+// ナビゲーションバーの高さ（CSS の --sab。下のタブの高さ − --tab-h で測る）
+function navBarHeight() {
+  const tabs = document.querySelector('.tabs');
+  const tabH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tab-h')) || 68;
+  return tabs ? Math.max(0, tabs.getBoundingClientRect().height - tabH) : 0;
+}
 export function bannerZone() {
   if (!ads.created || !ads.height || !ads.eligible) return null;
-  // 下のタブ（または画面の下の端）の上の端から、バナーの高さぶん上まで
-  const tabs = document.querySelector('.tabs');
-  const base = ads.offset > 0 && tabs ? tabs.getBoundingClientRect().top : window.innerHeight - (tabs ? tabs.getBoundingClientRect().height - ads.offset : 0);
+  // バナーの下の端：タブのある画面はタブの上の端、タブの無いページ（店の詳細）は「画面の下の端 − ナビゲーションバー」
+  const base = window.innerHeight - navBarHeight() - ads.offset;
   return { top: base - ads.height - GAP, bottom: base + GAP };
 }
 

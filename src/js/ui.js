@@ -85,7 +85,7 @@ export const starsHtml = (n, cls = '') => (n > 0
   : '<span class="muted">未評価</span>');
 
 // ---------- ダイアログ・下から出るシート ----------
-// 開いている間は上部バナーを隠す（ボタンに重ならないように）。onChange で app.js に知らせる
+// 開いている間はバナーを隠す（ボタンに重ならないように）。onChange で app.js に知らせる
 const dialogStack = [];
 let onDialogChange = () => {};
 export const setDialogListener = f => { onDialogChange = f; };

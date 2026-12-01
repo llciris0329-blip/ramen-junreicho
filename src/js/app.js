@@ -26,7 +26,7 @@ let sheetShopId = null;
 const $ = sel => document.querySelector(sel);
 const ls = { get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* 保存できない */ } } };
 
-// ---------- 広告：いまの画面に合わせて上部バナーを出す／隠す ----------
+// ---------- 広告：いまの画面に合わせてバナー（下のタブのすぐ上）を出す／隠す ----------
 function topScreen() { return pages.topPageType() || currentTab; }
 let adFreeView = false; // いまの画面で「広告なし」として扱うか（タブを替えたとき・起動時に決め直す）
 // 指の操作：最後に触った時刻と、いま触れているか（バナーを出し直してよいかの判断に使う）
@@ -475,7 +475,7 @@ async function start() {
     .then(updated => { if (updated) { refreshShops(); toast('お店のデータを最新にしました'); } });
   // 2回目以降の起動で「現在地を使う」なら、広告の準備を待たずに現在地を取りにいく
   if (locationChoice() === 'yes') locate({ quiet: true });
-  // 初回は「現在地を使いますか？」をすぐ出す（広告の準備は待たない。地図の画面にはもともと広告を出さない）
+  // 初回は「現在地を使いますか？」をすぐ出す（広告の準備は待たない。地図のバナーは裏で準備ができてから出す）
   const cardDone = locationChoice() ? Promise.resolve() : askLocationOnce();
   // 広告の同意（UMP。必要な地域だけ）と初期化は裏で進める。同意フォームは説明カードと権限の確認が終わってから出す
   const adsReady = native ? native.initAds({ beforeConsentForm: () => cardDone }) : Promise.resolve();

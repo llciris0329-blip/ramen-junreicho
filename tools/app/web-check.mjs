@@ -761,8 +761,30 @@ try {
         return { gap: Math.round(tabs.top - bottom), screenBottom: Math.round(scr.bottom), top: Math.round(top), fabB: Math.round(fabB) };
       });
       check(`inset（ナビ ${nav}・ステータス ${status}）：${tab}：バナーはタブのすぐ上・中身はバナーの上`, Math.abs(r.gap) <= 1 && r.screenBottom <= r.top + 1 && r.fabB <= r.top + 1, JSON.stringify(r));
+      const zoneOk = await pi.evaluate(async () => {
+        const c = window.__mock.calls.filter(x => x[0] === 'showBanner').pop();
+        const sab = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-area-inset-bottom')) || 0;
+        const bottom = innerHeight - sab - c[1], top = bottom - 60;
+        const z = (await import('./js/native.js')).bannerZone();
+        return z && Math.abs(z.top - (top - 16)) <= 1 && Math.abs(z.bottom - (bottom + 16)) <= 1 ? 'ok' : JSON.stringify({ z, top, bottom });
+      });
+      check(`inset（ナビ ${nav}・ステータス ${status}）：${tab}：押しても閉じない範囲＝実際のバナーの位置±16px`, zoneOk === 'ok', zoneOk);
       if (tab === 'map' && nav === 48) await pi.screenshot({ path: path.join(OUT, 'web-55-banner-bottom-inset.png') });
     }
+    // 店の詳細（タブの無いページ）：バナーは画面の下（ナビゲーションバーの上）、押しても閉じない範囲もそこ
+    await pi.evaluate(async () => { const id = window.__rj.state.shops[2].id; (await import('./js/pages.js')).openShop(id); });
+    await pi.waitForTimeout(2000);
+    const shopZ = await pi.evaluate(async () => {
+      const c = window.__mock.calls.filter(x => x[0] === 'showBanner').pop();
+      const sab = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-area-inset-bottom')) || 0;
+      const bottom = innerHeight - sab - c[1], top = bottom - 60;
+      const z = (await import('./js/native.js')).bannerZone();
+      const sc = document.querySelector('.page[data-page="shop"] .page-scroll').getBoundingClientRect();
+      // 位置を変えるときは、いったん隠してから新しい位置で出す
+      const calls = window.__mock.calls.slice(-4).map(x => x[0]);
+      return { margin: c[1], zoneOk: !!z && Math.abs(z.top - (top - 16)) <= 1 && Math.abs(z.bottom - (bottom + 16)) <= 1, scrollAbove: Math.round(sc.bottom) <= Math.round(top) + 1, hideFirst: calls.indexOf('hideBanner') >= 0 && calls.indexOf('hideBanner') < calls.lastIndexOf('showBanner'), calls };
+    });
+    check(`inset（ナビ ${nav}・ステータス ${status}）：店の詳細：バナーは画面の下・押しても閉じない範囲もそこ・中身はバナーの上・位置を変える前に隠す`, shopZ.margin === 0 && shopZ.zoneOk && shopZ.scrollAbove && shopZ.hideFirst, JSON.stringify(shopZ));
     await ctxI.close();
   }
 
