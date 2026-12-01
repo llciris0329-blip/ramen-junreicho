@@ -121,8 +121,10 @@ const estimateBannerHeight = () => Math.max(50, Math.min(90, Math.round(window.i
 function applySpace() {
   const on = ads.shown && ads.height > 0;
   const h = ads.height || estimateBannerHeight();
-  document.documentElement.style.setProperty('--ad-top', `${ads.reserveOn ? h + GAP : 0}px`);
-  document.documentElement.style.setProperty('--ad-map', `${ads.reserveOn ? h + GAP * 2 : 0}px`);
+  // 1.0.13（オーナーの指示）：バナーは下のタブのすぐ上に、すき間なしで置く。中身の下側にバナーの高さをあける（--ad-bottom）
+  document.documentElement.style.setProperty('--ad-bottom', `${ads.reserveOn ? h : 0}px`);
+  document.documentElement.style.setProperty('--ad-top', '0px');
+  document.documentElement.style.setProperty('--ad-map', '0px');
   document.documentElement.classList.toggle('banner-on', on); // バナーの近くの「広告を24時間消す」を押せるようにする
   document.documentElement.classList.toggle('ad-reserved', !!ads.reserveOn); // その行の場所も、あけている間は取っておく（中身を動かさない）
   window.dispatchEvent(new Event('rj-adspace')); // 地図の大きさを合わせ直す
@@ -142,8 +144,9 @@ export function setBannerShowGate(fn) { showGate = fn; }
 function syncBanner() {
   bannerQueue = bannerQueue.then(async () => {
     if (!ads.ready) return;
-    // バナーの位置：上の帯のすぐ下。地図の画面では、検索欄とジャンルの段の下（offset ＝ 段の下の端＋すき間）
-    const margin = headerHeight() + ads.offset;
+    // バナーの位置（1.0.13）：画面の下から offset（下のタブの高さ。タブの無い店の詳細のページは 0）の所に、下の端を付ける。
+    // Android のナビゲーションバーの高さは、プラグインが margin に足す（AdMob.java の insets の処理。SystemBars の insetsHandling: css）
+    const margin = ads.offset;
     if (ads.want && !ads.shown) {
       const wait = showGate();
       if (wait > 0) {
@@ -155,14 +158,14 @@ function syncBanner() {
     }
     if (ads.want && ads.created && ads.margin !== margin) {
       // 作ってあるバナーは、位置だけを変える（プラグインは同じ広告IDなら読み込み直さない）
-      await AdMob.showBanner({ adId: ADS.banner, adSize: 'ADAPTIVE_BANNER', position: 'TOP_CENTER', margin, isTesting: IS_TEST_ADS });
+      await AdMob.showBanner({ adId: ADS.banner, adSize: 'ADAPTIVE_BANNER', position: 'BOTTOM_CENTER', margin, isTesting: IS_TEST_ADS });
       ads.margin = margin;
       if (!ads.shown) await AdMob.resumeBanner();
       ads.shown = true;
     } else if (ads.want && !ads.shown) {
       if (ads.created) await AdMob.resumeBanner();
       else {
-        await AdMob.showBanner({ adId: ADS.banner, adSize: 'ADAPTIVE_BANNER', position: 'TOP_CENTER', margin, isTesting: IS_TEST_ADS });
+        await AdMob.showBanner({ adId: ADS.banner, adSize: 'ADAPTIVE_BANNER', position: 'BOTTOM_CENTER', margin, isTesting: IS_TEST_ADS });
         ads.created = true; ads.counts.banner++; ads.margin = margin;
       }
       ads.shown = true;
@@ -175,7 +178,7 @@ function syncBanner() {
   return bannerQueue;
 }
 // バナーを出したい（true）・隠したい（false）。広告の準備ができていなければ、できたときに合わせる
-// offset：上の帯の下の端からバナーの上の端までの高さ（地図の画面だけ。ほかの画面は 0）
+// offset：画面の下（ナビゲーションバーの上）からバナーの下の端までの高さ（下のタブの高さ。タブの無いページは 0）
 // eligible：ダイアログを閉じたら出す画面か（ダイアログの幕の「バナーの場所」を押しても閉じないようにするため）
 export function setBannerWanted(want, { offset = 0, eligible = want } = {}) {
   ads.want = !!want; ads.eligible = !!eligible;
@@ -187,10 +190,10 @@ export const BANNER_GAP = GAP;
 // ダイアログ・シートの暗い幕のうち、この範囲を押しても閉じない（閉じた直後にそこへバナーが出るのを防ぐ）
 export function bannerZone() {
   if (!ads.created || !ads.height || !ads.eligible) return null;
-  const bar = document.querySelector('.appbar');
-  const sat = bar ? Math.max(0, bar.getBoundingClientRect().height - headerHeight()) : 0; // ステータスバーの高さ（プラグインが margin に足す）
-  const top = sat + headerHeight() + ads.offset;
-  return { top: top - GAP, bottom: top + ads.height + GAP };
+  // 下のタブ（または画面の下の端）の上の端から、バナーの高さぶん上まで
+  const tabs = document.querySelector('.tabs');
+  const base = ads.offset > 0 && tabs ? tabs.getBoundingClientRect().top : window.innerHeight - (tabs ? tabs.getBoundingClientRect().height - ads.offset : 0);
+  return { top: base - ads.height - GAP, bottom: base + GAP };
 }
 
 // 起動時に1回：同意（UMP）→ 広告の初期化。13歳以上向けのアプリとして扱う（子ども向けの扱いはしない）

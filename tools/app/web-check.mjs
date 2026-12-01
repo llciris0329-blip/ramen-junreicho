@@ -535,13 +535,13 @@ try {
 
   // 18. アプリの中（Capacitor をまねる）：リワード広告の流れ
   const ctxN = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'ja-JP' });
-  await ctxN.addInitScript(() => {
+  const mockInit = () => {
     const listeners = {};
     window.__mock = { reward: 'rewarded', calls: [] };
     const fire = (ev, data) => (listeners[ev] || []).forEach(f => f(data));
     const admob = {
       requestConsentInfo: async () => ({ canRequestAds: true, status: 'NOT_REQUIRED', isConsentFormAvailable: false }),
-      initialize: async () => {}, showBanner: async o => { window.__mock.calls.push(['showBanner', o.margin, Date.now()]); setTimeout(() => fire('bannerAdSizeChanged', { height: 60 }), 50); },
+      initialize: async () => {}, showBanner: async o => { window.__mock.calls.push(['showBanner', o.margin, Date.now(), o.position]); setTimeout(() => fire('bannerAdSizeChanged', { height: 60 }), 50); },
       hideBanner: async () => { window.__mock.calls.push(['hideBanner', null, Date.now()]); }, resumeBanner: async () => { window.__mock.calls.push(['resumeBanner', null, Date.now()]); },
       prepareRewardVideoAd: async o => { window.__mock.calls.push(['prepareReward', o.adId]); if (window.__mock.delay) await new Promise(r => setTimeout(r, window.__mock.delay)); if (window.__mock.reward === 'unavailable') throw new Error('no fill'); return {}; },
       showRewardVideoAd: async () => {
@@ -561,21 +561,25 @@ try {
     // 出たトーストを順に覚える（続けて出ると前のものが上書きされるため）
     window.__toasts = [];
     document.addEventListener('DOMContentLoaded', () => new MutationObserver(() => { const t = document.getElementById('toast'); if (t && t.textContent) window.__toasts.push(t.textContent); }).observe(document.getElementById('toast'), { childList: true, subtree: true, characterData: true }));
-  });
+  };
+  await ctxN.addInitScript(mockInit);
   const pn = await ctxN.newPage(); watch(pn, '（アプリをまねる）');
   await pn.route('**/ads-build.json', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"mode":"test"}' }));
   await pn.goto(BASE);
   await pn.getByRole('button', { name: '使わない' }).click();
   await pn.waitForFunction(() => window.__rj && window.__rj.mapView() && window.__rj.mapView().perf.firstShopsAt, null, { timeout: 30000 });
-  // 1.0.9：地図のバナーは検索欄とジャンルの段の下に 16px あけて置き、地図をその分下げる
+  // 1.0.13（オーナーの指示）：バナーは下のタブのすぐ上に、すき間なし（BOTTOM_CENTER・margin＝タブの高さ。ナビゲーションバーはプラグインが足す）
   await pn.waitForFunction(() => document.documentElement.classList.contains('banner-on'), null, { timeout: 10000 });
-  const mapAd = await pn.evaluate(() => {
-    const head = document.querySelector('.appbar').getBoundingClientRect(), chips = document.querySelector('#screen-map [data-chips]').getBoundingClientRect(), wrap = document.querySelector('.mapwrap').getBoundingClientRect();
-    const margin = window.__mock.calls.filter(c => c[0] === 'showBanner').pop()[1];
-    const adTop = head.bottom + (margin - head.height), adBottom = adTop + 60; // バナーの上下（margin は画面の上から）
-    return { gapAbove: Math.round(adTop - chips.bottom), gapBelow: Math.round(wrap.top - adBottom), margin };
+  const bannerBox = () => pn.evaluate(() => {
+    const c = window.__mock.calls.filter(x => x[0] === 'showBanner').pop();
+    const tabs = document.querySelector('.tabs').getBoundingClientRect();
+    const sab = tabs.height - 68; // ナビゲーションバー（プラグインが margin に足す分）
+    const bottom = innerHeight - sab - c[1];
+    return { position: c[3], margin: c[1], top: bottom - 60, bottom, tabsTop: Math.round(tabs.top) };
   });
-  check('アプリ：地図のバナーは検索欄・ジャンルの段の下 16px 以上・地図（ピン・ボタン・件数の札）の上 16px 以上あける', mapAd.gapAbove >= 16 && mapAd.gapBelow >= 16, JSON.stringify(mapAd));
+  const mapAd = await bannerBox();
+  check('アプリ：バナーは下のタブのすぐ上にすき間なし（BOTTOM_CENTER）', mapAd.position === 'BOTTOM_CENTER' && Math.abs(mapAd.bottom - mapAd.tabsTop) <= 1, JSON.stringify(mapAd));
+  check('アプリ：地図（店カード・ピン・ボタン）はバナーの上に収まる', await pn.evaluate(t => Math.round(document.querySelector('.mapwrap').getBoundingClientRect().bottom) <= t + 1, mapAd.top));
   await pn.screenshot({ path: path.join(OUT, 'web-54-map-banner-mock.png') });
   // 1.0.10（QA 12回目 中-1）：どの操作のあとも、地図は動かず、バナーが新しく出たり消えたりしない（指を置いていた場所にバナーが現れない）
   const bannerCalls = () => pn.evaluate(() => window.__mock.calls.filter(c => /Banner/.test(c[0])).length);
@@ -583,12 +587,12 @@ try {
   const top0 = await wrapTop(), calls0 = await bannerCalls();
   await pn.locator('#map-search').fill('一蘭');
   await pn.locator('#map-suggest:not([hidden]) button').first().waitFor({ timeout: 10000 });
-  const sug = await pn.evaluate(() => { const b = document.querySelector('#map-suggest').getBoundingClientRect(); return Math.round(b.top); });
-  const adBottom = mapAd.margin + 60;
-  check('アプリ：検索の候補はバナーの下から出る（バナーに重ならない）', sug >= adBottom + 16, `候補 ${sug}px・バナーの下 ${adBottom}px`);
+  const sug = await pn.evaluate(() => Math.round(document.querySelector('#map-suggest').getBoundingClientRect().bottom));
+  check('アプリ：検索の候補はバナーに重ならない', sug <= mapAd.top, `候補の下 ${sug}px・バナーの上 ${mapAd.top}px`);
   check('アプリ：候補を出してもバナーはそのまま・地図は動かない', (await bannerCalls()) === calls0 && (await wrapTop()) === top0);
   await pn.locator('#map-suggest button').nth(0).click();
   await pn.waitForTimeout(800);
+  check('アプリ：店カードはバナーの上に収まる', await pn.evaluate(t => { const sh = document.querySelector('#shop-sheet'); return sh.hidden || Math.round(sh.getBoundingClientRect().bottom) <= t + 1; }, mapAd.top));
   check('アプリ：候補を押して店カード・地図の移動のあとも、バナーの出し入れが起きない・地図は動かない', (await bannerCalls()) === calls0 && (await wrapTop()) === top0, JSON.stringify(await pn.evaluate(() => window.__mock.calls.slice(-4))));
   await pn.evaluate(() => { document.querySelector('#shop-sheet').hidden = false; });
   await pn.waitForTimeout(300);
@@ -663,8 +667,11 @@ try {
     await pn.waitForTimeout(300);
     const zone = await pn.evaluate(async () => { const n = await import('./js/native.js'); return n.bannerZone(); });
     const before = await pn.evaluate(() => window.__mock.calls.length);
-    if (zone) {
-      await pn.mouse.click(5, Math.round((zone.top + zone.bottom) / 2));
+    // バナーの場所のうち、幕が見えている所（シートの外）を押す。シートが覆っている所は押さない
+    const zy = zone && await pn.evaluate(z => { for (let y = Math.round(z.top); y <= z.bottom; y += 4) { const el = document.elementFromPoint(5, y); if (el && /backdrop/.test(el.className)) return y; } return null; }, zone);
+    if (zone && zy === null) check(`アプリ：${name}：バナーの場所はシートが覆う（押せる幕が無い）`, true);
+    else if (zone) {
+      await pn.mouse.click(5, zy);
       await pn.waitForTimeout(400);
       check(`アプリ：${name}：バナーの場所の幕を押しても閉じない・何も起きない`, (await pn.evaluate(() => document.querySelectorAll('#dialog-root > div').length)) === 1 && (await pn.evaluate(n => window.__mock.calls.length === n, before)));
     } else check(`アプリ：${name}：バナーの場所がわかる`, false, 'bannerZone が null');
@@ -730,6 +737,34 @@ try {
     await pn.locator('.page[data-page="record-edit"]').waitFor({ state: 'detached', timeout: 8000 });
   });
   await ctxN.close();
+  // 1.0.13：ナビゲーションバー・ステータスバーの高さを変えても（inset を模擬）、バナーは下のタブのすぐ上
+  for (const [nav, status] of [[0, 0], [48, 24], [24, 40]]) {
+    const ctxI = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'ja-JP' });
+    await ctxI.addInitScript(mockInit);
+    await ctxI.addInitScript(([b, t]) => { document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.setProperty('--safe-area-inset-bottom', `${b}px`); document.documentElement.style.setProperty('--safe-area-inset-top', `${t}px`); }); }, [nav, status]);
+    const pi = await ctxI.newPage(); watch(pi, `（inset ${nav}/${status}）`);
+    await pi.route('**/ads-build.json', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"mode":"test"}' }));
+    await pi.goto(BASE);
+    await pi.getByRole('button', { name: '使わない' }).click();
+    await pi.waitForFunction(() => document.documentElement.classList.contains('banner-on'), null, { timeout: 15000 }).catch(() => {});
+    for (const tab of ['map', 'list', 'records', 'zukan']) {
+      await pi.evaluate(t => window.__rj.showTab(t), tab);
+      await pi.waitForTimeout(1500);
+      const r = await pi.evaluate(() => {
+        const c = window.__mock.calls.filter(x => x[0] === 'showBanner').pop();
+        const tabs = document.querySelector('.tabs').getBoundingClientRect();
+        const sab = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-area-inset-bottom')) || 0;
+        const bottom = innerHeight - sab - c[1], top = bottom - 60;
+        const scr = document.querySelector('.screen:not([hidden])').getBoundingClientRect();
+        const fab = document.querySelector('#fab-record');
+        const fabB = fab && fab.offsetParent ? fab.getBoundingClientRect().bottom : 0;
+        return { gap: Math.round(tabs.top - bottom), screenBottom: Math.round(scr.bottom), top: Math.round(top), fabB: Math.round(fabB) };
+      });
+      check(`inset（ナビ ${nav}・ステータス ${status}）：${tab}：バナーはタブのすぐ上・中身はバナーの上`, Math.abs(r.gap) <= 1 && r.screenBottom <= r.top + 1 && r.fabB <= r.top + 1, JSON.stringify(r));
+      if (tab === 'map' && nav === 48) await pi.screenshot({ path: path.join(OUT, 'web-55-banner-bottom-inset.png') });
+    }
+    await ctxI.close();
+  }
 
   // 16. 店のデータの最新版・起動の速さ・現在地を断る
   const bundled = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/data/shops.json'), 'utf8'));

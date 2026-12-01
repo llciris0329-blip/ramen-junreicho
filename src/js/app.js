@@ -48,15 +48,12 @@ function updateBanner() {
   // 24時間広告なしが切れても、その場ではバナーを出さない（次にタブを替えたとき・次の起動から。QA 13回目 低-1）
   if (adFreeNow()) adFreeView = true;
   const adFree = adFreeView;
-  const offset = screen === 'map' ? mapBannerOffset() : 0;
+  // バナーは下のタブのすぐ上（offset＝タブの高さ）。タブを覆う店の詳細のページでは、画面のいちばん下（offset 0）
+  const offset = pages.topPageType() ? 0 : tabBarHeight();
   const eligible = bannerWanted({ screen, native: true, adFree });
   native.setBannerWanted(bannerWanted({ screen, dialogOpen: dialogOpen(), native: true, adFree }), { offset, eligible });
 }
-function mapBannerOffset() {
-  const head = document.querySelector('.appbar'), chips = document.querySelector('#screen-map [data-chips]');
-  if (!head || !chips) return 0;
-  return chips.getBoundingClientRect().bottom - head.getBoundingClientRect().bottom + native.BANNER_GAP;
-}
+function tabBarHeight() { return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tab-h')) || 68; }
 setDialogListener(updateBanner);
 
 // ---------- 現在地 ----------

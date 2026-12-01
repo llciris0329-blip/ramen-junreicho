@@ -583,14 +583,17 @@ await test('1.0.10（QA 12回目）：地図のバナーの場所はあけたま
   const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
   const n = read('src/js/native.js');
   // 1.0.12：バナーを出す画面すべてで、場所は常にあけたまま（隠している・待っている・読み込む前も）
-  assert.match(n, /setProperty\('--ad-top', `\$\{ads\.reserveOn \? h \+ GAP : 0\}px`\)/);
-  assert.match(n, /setProperty\('--ad-map', `\$\{ads\.reserveOn \? h \+ GAP \* 2 : 0\}px`\)/);
+  // 1.0.13：バナーは下のタブのすぐ上（すき間なし）。場所は中身の下側にあける
+  assert.match(n, /setProperty\('--ad-bottom', `\$\{ads\.reserveOn \? h : 0\}px`\)/);
+  assert.ok(!/TOP_CENTER/.test(n) && (n.match(/position: 'BOTTOM_CENTER'/g) || []).length === 2, 'バナーは下に付ける');
   assert.match(read('src/js/app.js'), /native\.setBannerReserve\(!adFreeView && !native\.adsUnavailable\(\)\)/, 'あけるかはタブを替えたとき・起動時にだけ決める');
   assert.equal((read('src/js/app.js').match(/setBannerReserve\(/g) || []).length, 1, 'ほかの所では決め直さない');
   const css0 = read('src/css/style.css');
   assert.match(css0, /\.page-scroll \{ position: absolute; left: 0; right: 0; bottom: 0; top: calc\(var\(--header-h\) \+ var\(--sat\)\);/, 'バナーを出さないページはあけない');
-  assert.match(css0, /\.page\[data-page="shop"\] \.page-scroll \{ top: calc\(var\(--header-h\) \+ var\(--sat\) \+ var\(--ad-top\)\); \}/, '店の詳細だけあける');
-  assert.match(css0, /#screen-omikuji \{ top: 0; \}/, 'おみくじはあけない');
+  assert.match(css0, /\.page\[data-page="shop"\] \.page-scroll \{ bottom: calc\(var\(--sab\) \+ var\(--ad-bottom, 0px\)\); \}/, '店の詳細だけ（下に）あける');
+  assert.match(css0, /\.screen \{ bottom: var\(--ad-bottom, 0px\); \}/, 'タブの画面は下にあける');
+  assert.match(css0, /#screen-omikuji \{ bottom: 0; \}/, 'おみくじはあけない');
+  for (const sel of ['\\.fab', '#toast']) assert.match(css0, new RegExp(`${sel} \\{[^}]*var\\(--ad-bottom, 0px\\)`), `${sel} はバナーの上`);
   assert.ok(!/MutationObserver\(updateBanner\)/.test(read('src/js/app.js')), '店カード・候補の出し入れでバナーを出し入れしない');
   assert.equal(bannerWanted({ screen: 'map' }), true, '店カードがあっても地図のバナーは出したまま（重ならない配置）');
   // きせかえの残り：端末の日付を戻しても、もらった分の合計を超えない
