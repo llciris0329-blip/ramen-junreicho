@@ -1,0 +1,11 @@
+端末の状態：{"mode":"test","ready":true,"bannerShown":true,"bannerHeight":64,"placedSat":24,"sat":24,"banner":1,"interstitial":1}
+設定の「←」：74,137
+     97ms  pointerdown
+    101ms  pointerup
+    101ms  touchend
+    282ms  pointerdown
+    348ms  pointercancel
+   5368ms  touchend
+   6370ms  AdMob.resumeBanner
+「←」のタップを 0ms 前後に送った。指を離した（touchend）：5368ms／resumeBanner：6370ms
+OK  指を離して1秒たってから出し直した（pointercancel では出さない）

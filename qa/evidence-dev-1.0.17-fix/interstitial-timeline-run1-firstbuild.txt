@@ -1,0 +1,15 @@
+1.0.17（修正後の debug APK・テスト広告）エミュレーター emulator-5554（API 36・1080×2400・ジェスチャー）
+全画面広告を出して右上の × で閉じた。WebView の中で --sat（見えない箱の高さ）を 50ms ごと、AdMob への呼び出し（Capacitor.nativePromise）を時刻つきで記録。
+閉じた知らせ（interstitialAdDismissed）を 0ms とする。
+
+-37748ms sat=24
+-37394ms AdMob.prepareInterstitial
+-23467ms AdMob.hideBanner
+-23427ms AdMob.showInterstitial
+-14919ms sat=0          （広告の表示中にステータスバーが消える）
+0ms interstitialAdDismissed
+1633ms sat=24           （ステータスバーが戻る。以前の「閉じて1秒」だけなら、この前＝ずれている間に resumeBanner していた）
+3022ms AdMob.resumeBanner  （戻ってから 1,389ms 後。--sat が戻る前の呼び出しは 0 回）
+結果：shown／最後の状態 {"bannerShown":true,"bannerHeight":64,"placedSat":24,"sat":24}
+
+画面写真 interstitial-close-*.png は × を押した直後からの連写（エミュレーターが重く、1枚に 1〜10 秒かかったので 0〜3 秒の細かい様子は時刻の記録で見る）。

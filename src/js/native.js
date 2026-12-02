@@ -153,7 +153,15 @@ export function setBannerShowGate(fn) { showGate = fn; }
 // プラグインのバナーの枠は、inset が届くたびに上の margin を「その時の inset の top」で付け直す（BannerExecutor.java の
 // setOnApplyWindowInsetsListener）ので、出し直したバナーの上の端は、CSS と同じ「いまの --sat」にそろう（npm test で見張る）
 const insetGate = createInsetGate();
-const noteSat = () => insetGate.note(statusBarHeight());
+// 動作確認用の記録（デバッグ版＝テスト用IDのときだけ。adDebug().trace でエミュレーターから読む）：--sat の変化・待ち・出し入れの時刻
+const trace = [];
+let tracedSat = null;
+const tr = s => { if (adsMode !== 'test') return; trace.push([Date.now(), s]); if (trace.length > 60) trace.shift(); };
+const noteSat = () => {
+  const h = statusBarHeight();
+  if (h !== tracedSat) { tr(`sat=${h}`); tracedSat = h; }
+  return insetGate.note(h);
+};
 // --sat が変わったら（ResizeObserver が見えない箱の高さの変化を知らせる）、出しているバナーを隠すか、待っているバナーを確かめ直す
 let satWatcher = null;
 function watchStatusBar() {
@@ -182,12 +190,13 @@ function syncBanner() {
       if (!want) { applySpace(); return; }
     }
     // 出している間に上の inset（--sat）が置いたときの値から変わったら、すぐ隠す（中身とバナーの位置がずれたまま出さない）
-    if (want && ads.shown && !insetGate.matches(noteSat(), ads.placedSat)) { await AdMob.hideBanner(); ads.shown = false; }
+    if (want && ads.shown && !insetGate.matches(noteSat(), ads.placedSat)) { tr('hide（ずれた）'); await AdMob.hideBanner(); ads.shown = false; }
     let adopt = false;
     if (want && !ads.shown) {
-      const iw = insetGate.wait(statusBarHeight(), ads.placedSat);
+      const iw = insetGate.wait(noteSat(), ads.placedSat);
       const wait = Math.max(showGate(), ads.fullScreenEndAt + 1000 - Date.now(), iw.wait);
       if (wait > 0) {
+        tr(`wait ${wait}`);
         clearTimeout(gateTimer);
         gateTimer = setTimeout(syncBanner, wait);
         applySpace();
@@ -199,6 +208,7 @@ function syncBanner() {
       if (ads.created) {
         // 戻らないまま待ちきったとき：いまの --sat を基準にする（プラグインがいまの inset で margin を付け直しているので、位置はそろう）
         if (adopt) ads.placedSat = noteSat();
+        tr(adopt ? 'resume（基準を替えた）' : 'resume');
         await AdMob.resumeBanner();
       } else {
         await AdMob.showBanner({ adId: ADS.banner, adSize: 'ADAPTIVE_BANNER', position: BANNER_POS.position, margin: BANNER_POS.margin, isTesting: IS_TEST_ADS });
@@ -223,6 +233,7 @@ export function setBannerWanted(want, { eligible = want } = {}) {
 async function fullScreenCoverStart() { ads.fullScreen = true; await syncBanner(); }
 function fullScreenCoverEnd() {
   if (!ads.fullScreen) return;
+  tr('全画面の広告を閉じた');
   ads.fullScreen = false; ads.fullScreenEndAt = Date.now();
   syncBanner();
 }
@@ -323,7 +334,7 @@ async function showRewardedOnce() {
 }
 
 // 確認用（エミュレーターでの確認で使う）
-export const adDebug = () => ({ mode: adsMode, ready: ads.ready, bannerShown: ads.shown, bannerHeight: ads.height, placedSat: ads.placedSat, sat: statusBarHeight(), ...ads.counts });
+export const adDebug = () => ({ mode: adsMode, ready: ads.ready, bannerShown: ads.shown, bannerHeight: ads.height, placedSat: ads.placedSat, sat: statusBarHeight(), trace: trace.slice(), ...ads.counts });
 
 export const privacyOptionsRequired = () => ads.privacyRequired;
 export async function showPrivacyOptions() {

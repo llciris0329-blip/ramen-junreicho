@@ -1,0 +1,33 @@
+端末の状態：{"mode":"test","ready":true,"bannerShown":true,"bannerHeight":64,"placedSat":24,"sat":24,"trace":[[1796185381529,"sat=24"],[1796185581439,"sat=0"],[1796185592685,"全画面の広告を閉じた"],[1796185592686,"wait 999"],[1796185593282,"sat=24"],[1796185593282,"wait 1000"],[1796185594283,"resume"]],"banner":1,"interstitial":0,"rewarded":1}
+全画面広告の読み込み：true
+閉じるボタン：1017,62
+結果：shown
+閉じるのタップ：-153ms（閉じた知らせを 0ms とする）
+-243514ms  （アプリの記録）sat=24
+ -43604ms  （アプリの記録）sat=0
+ -32358ms  （アプリの記録）全画面の広告を閉じた
+ -32357ms  （アプリの記録）wait 999
+ -31761ms  （アプリの記録）sat=24
+ -31761ms  （アプリの記録）wait 1000
+ -30760ms  （アプリの記録）resume
+ -10266ms  AdMob.prepareInterstitial
+ -10258ms  sat=24
+  -9347ms  AdMob.hideBanner
+  -9343ms  AdMob.showInterstitial
+  -8910ms  sat=0
+  -8868ms  （アプリの記録）sat=0
+  -8865ms  sat=0
+  -8865ms  sat=0
+     -1ms  （アプリの記録）全画面の広告を閉じた
+      0ms  interstitialAdDismissed
+      0ms  （アプリの記録）wait 999
+    716ms  （アプリの記録）sat=24
+    717ms  sat=24
+    717ms  （アプリの記録）wait 1000
+    718ms  sat=24
+    718ms  sat=24
+   1717ms  （アプリの記録）resume
+   1718ms  AdMob.resumeBanner
+--sat が 24 に戻った：716ms／バナーを出し直した：1718ms
+OK  --sat が戻ってから1秒以上たってからバナーを出し直した
+最後の状態：{"mode":"test","ready":true,"bannerShown":true,"bannerHeight":64,"placedSat":24,"sat":24,"trace":[[1796185381529,"sat=24"],[1796185581439,"sat=0"],[1796185592685,"全画面の広告を閉じた"],[1796185592686,"wait 999"],[1796185593282,"sat=24"],[1796185593282,"wait 1000"],[1796185594283,"resume"],[1796185616175,"sat=0"],[1796185625042,"全画面の広告を閉じた"],[1796185625043,"wait 999"],[1796185625759,"sat=24"],[1796185625760,"wait 1000"],[1796185626760,"resume"]],"banner":1,"interstitial":1,"rewarded":1}

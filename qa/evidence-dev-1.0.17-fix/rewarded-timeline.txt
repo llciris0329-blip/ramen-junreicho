@@ -1,0 +1,24 @@
+端末の状態：{"mode":"test","ready":true,"bannerShown":true,"bannerHeight":64,"placedSat":24,"sat":24,"trace":[[1796185381529,"sat=24"]],"banner":1,"interstitial":0}
+閉じるボタン：1017,62
+結果：rewarded
+閉じるのタップ：-267ms（閉じた知らせを 0ms とする）
+-211157ms  （アプリの記録）sat=24
+ -13934ms  sat=24
+ -13926ms  AdMob.prepareRewardVideoAd
+ -12540ms  AdMob.hideBanner
+ -12530ms  AdMob.showRewardVideoAd
+ -11351ms  sat=0
+ -11247ms  （アプリの記録）sat=0
+ -11246ms  sat=0
+     -1ms  （アプリの記録）全画面の広告を閉じた
+      0ms  onRewardedVideoAdDismissed
+      0ms  （アプリの記録）wait 999
+    596ms  （アプリの記録）sat=24
+    596ms  （アプリの記録）wait 1000
+    597ms  sat=24
+    597ms  sat=24
+   1597ms  （アプリの記録）resume
+   1598ms  AdMob.resumeBanner
+--sat が 24 に戻った：596ms／バナーを出し直した：1598ms
+OK  --sat が戻ってから1秒以上たってからバナーを出し直した
+最後の状態：{"mode":"test","ready":true,"bannerShown":true,"bannerHeight":64,"placedSat":24,"sat":24,"trace":[[1796185381529,"sat=24"],[1796185581439,"sat=0"],[1796185592685,"全画面の広告を閉じた"],[1796185592686,"wait 999"],[1796185593282,"sat=24"],[1796185593282,"wait 1000"],[1796185594283,"resume"]],"banner":1,"interstitial":0,"rewarded":1}

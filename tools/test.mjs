@@ -665,7 +665,7 @@ await test('1.0.17（審査8回目 必ず1・QA 20回目 低-1）：全画面の
   const n = read('src/js/native.js');
   assert.match(n, /import \{ createInsetGate \} from '\.\/ads-policy\.js';/);
   assert.match(n, /satWatcher = new ResizeObserver\(\(\) => \{ noteSat\(\); syncBanner\(\); \}\);/, '--sat が変わったら確かめ直す');
-  assert.match(n, /if \(want && ads\.shown && !insetGate\.matches\(noteSat\(\), ads\.placedSat\)\) \{ await AdMob\.hideBanner\(\); ads\.shown = false; \}/, '出している間にずれたら、すぐ隠す');
+  assert.match(n, /if \(want && ads\.shown && !insetGate\.matches\(noteSat\(\), ads\.placedSat\)\) \{ tr\('hide（ずれた）'\); await AdMob\.hideBanner\(\); ads\.shown = false; \}/, '出している間にずれたら、すぐ隠す');
   assert.equal((n.match(/ads\.placedSat = noteSat\(\);/g) || []).length, 3, 'バナーを置いたとき（2か所）と、基準を替えたときに --sat を残す');
   assert.ok(n.indexOf('if (adopt) ads.placedSat = noteSat();') < n.indexOf('await AdMob.resumeBanner()'));
   assert.match(n, /ads\.ready = true;\n\s*watchStatusBar\(\);/);
@@ -720,7 +720,7 @@ await test('1.0.17（QA 20回目 低-2）：スクロールの開始（pointerca
 await test('1.0.11（QA 13回目）：バナーを出し直すのは指の操作から1秒後・幕のバナーの場所は押しても閉じない・広告なしが切れてもその場で出さない', () => {
   const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
   const n = read('src/js/native.js'), app = read('src/js/app.js'), ui = read('src/js/ui.js');
-  assert.match(n, /if \(want && !ads\.shown\) \{\n\s*const iw = insetGate\.wait\(statusBarHeight\(\), ads\.placedSat\);\n\s*const wait = Math\.max\(showGate\(\), /, '出す前に必ず共通の決まりを通す');
+  assert.match(n, /if \(want && !ads\.shown\) \{\n\s*const iw = insetGate\.wait\(noteSat\(\), ads\.placedSat\);\n\s*const wait = Math\.max\(showGate\(\), /, '出す前に必ず共通の決まりを通す');
   assert.equal((n.match(/AdMob\.resumeBanner\(\)|AdMob\.showBanner\(/g) || []).length, 3, 'バナーを出す呼び出しは syncBanner の中だけ');
   assert.ok(n.indexOf('const wait = Math.max(showGate()') < n.indexOf('await AdMob.resumeBanner()'), '決まりを通してから出す');
   assert.match(read('src/js/ads-policy.js'), /export const BANNER_SHOW_DELAY_MS = 1000;/);
