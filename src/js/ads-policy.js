@@ -81,18 +81,21 @@ export const SAT_SETTLE_MS = 1000;
 export const SAT_POLL_MS = 200;
 export const SAT_FALLBACK_MS = 5000;
 export function createInsetGate() {
-  const g = { last: null, changedAt: 0, mismatchSince: 0 };
+  const g = { last: null, changedAt: 0, mismatchSince: 0, placed: null };
   const gate = {
     // いまの --sat を残す。変わっていたら時刻も（最初の1回は「ずっと前から」として扱い、起動時に待たない）
     note(h, now = Date.now()) {
       if (g.last === null) g.last = h;
       else if (Math.abs(h - g.last) >= 0.5) { g.last = h; g.changedAt = now; }
+      // 置いたときの値に戻ったら、「ずれ始め」を消す（前のずれの時刻が残ると、次のずれで待たずに基準を替えてしまう。QA 21回目 低-3）
+      if (g.placed !== null && g.placed !== undefined && gate.matches(h, g.placed)) g.mismatchSince = 0;
       return h;
     },
     // placed：バナーを置いたときの --sat（まだ置いていなければ null）
     matches: (h, placed) => placed === null || placed === undefined || Math.abs(h - placed) < 1,
     // あと何ミリ秒待つか（wait）と、いまの値を基準にして出すか（adopt）
     wait(h, placed, now = Date.now()) {
+      g.placed = placed;
       gate.note(h, now);
       const settle = Math.max(0, g.changedAt + SAT_SETTLE_MS - now);
       if (gate.matches(h, placed)) { g.mismatchSince = 0; return { wait: settle, adopt: false }; }

@@ -621,6 +621,17 @@ await test('1.0.17（オーナーの指示）：全画面でバナーは最上�
   const html = read('src/index.html');
   assert.equal((html.match(/class="adfree-row"/g) || []).length, 3);
 });
+await test('バナー：前のずれの時刻が残っても、次のずれで待たずに出さない（QA 21回目 低-3）', () => {
+  const g = createInsetGate();
+  const t0 = 200000;
+  g.note(24, t0 - 60000);
+  g.wait(0, 24, t0); // 1回目のずれ（ここでバナーが要らなくなり、wait は呼ばれなくなる）
+  g.note(24, t0 + 2000); // ステータスバーが戻る
+  g.note(0, t0 + 2000 + SAT_FALLBACK_MS + 5000); // 次の広告を閉じた直後：また 0
+  const r = g.wait(0, 24, t0 + 2000 + SAT_FALLBACK_MS + 5000 + SAT_SETTLE_MS);
+  assert.equal(r.adopt, false, '新しいずれは、そこから数え直す');
+  assert.ok(r.wait > 0);
+});
 await test('1.0.17（審査8回目 必ず1・QA 20回目 低-1）：全画面の広告を閉じたあと、--sat がバナーを置いたときの値に戻ってから1秒たつまで出さない', () => {
   const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
   // 決まり（ads-policy.js）：閉じた直後 --sat が 0 → 1.34 秒後に 24 に戻る（QA 20回目のリワード広告）
