@@ -1,0 +1,43 @@
+t= 0.00s sb=(253, 253, 253) banner=- appbarTop=None
+t= 0.25s sb=(253, 253, 253) banner=- appbarTop=None
+t= 0.50s sb=(252, 252, 252) banner=- appbarTop=None
+t= 0.75s sb=(252, 252, 252) banner=- appbarTop=None
+t= 1.00s sb=(252, 252, 252) banner=- appbarTop=None
+t= 1.25s sb=(252, 252, 252) banner=- appbarTop=None
+t= 1.50s sb=(252, 252, 252) banner=- appbarTop=None
+t= 1.75s sb=(252, 252, 252) banner=- appbarTop=None
+t= 2.00s sb=(252, 252, 252) banner=- appbarTop=None
+t= 2.25s sb=(252, 252, 252) banner=- appbarTop=None
+t= 2.50s sb=(0, 0, 0) banner=- appbarTop=None
+t= 2.75s sb=(0, 0, 0) banner=- appbarTop=None
+t= 3.00s sb=(123, 123, 118) banner=- appbarTop=None
+t= 3.25s sb=(123, 123, 118) banner=- appbarTop=None
+t= 3.50s sb=(123, 123, 118) banner=- appbarTop=None
+t= 3.75s sb=(123, 123, 118) banner=- appbarTop=None
+t= 4.00s sb=(123, 123, 118) banner=- appbarTop=None
+t= 4.25s sb=(123, 123, 118) banner=- appbarTop=None
+t= 4.50s sb=(123, 123, 118) banner=- appbarTop=None
+t= 4.75s sb=(123, 123, 118) banner=- appbarTop=None
+t= 5.00s sb=(123, 123, 118) banner=- appbarTop=None
+t= 5.25s sb=(123, 123, 118) banner=- appbarTop=None
+t= 5.50s sb=(123, 123, 118) banner=- appbarTop=None
+t= 5.75s sb=(123, 123, 118) banner=- appbarTop=None
+t= 6.00s sb=(123, 123, 118) banner=- appbarTop=None
+t= 6.25s sb=(123, 123, 118) banner=- appbarTop=None
+t= 6.50s sb=(123, 123, 118) banner=- appbarTop=None
+t= 6.75s sb=(123, 123, 118) banner=- appbarTop=None
+t= 7.00s sb=(123, 123, 118) banner=- appbarTop=None
+t= 7.25s sb=(123, 123, 118) banner=- appbarTop=None
+t= 7.50s sb=(123, 123, 118) banner=- appbarTop=None
+t= 7.75s sb=(123, 123, 118) banner=- appbarTop=None
+t= 8.00s sb=(123, 123, 118) banner=- appbarTop=None
+t= 8.25s sb=(123, 123, 118) banner=- appbarTop=None
+t= 8.50s sb=(123, 123, 118) banner=- appbarTop=None
+t= 8.75s sb=(123, 123, 118) banner=- appbarTop=None
+t= 9.00s sb=(123, 123, 118) banner=- appbarTop=None
+t= 9.25s sb=(123, 123, 118) banner=- appbarTop=None
+t= 9.50s sb=(123, 123, 118) banner=- appbarTop=None
+t= 9.75s sb=(123, 123, 118) banner=Y appbarTop=None
+t=10.00s sb=(123, 123, 118) banner=Y appbarTop=None
+t=10.25s sb=(123, 123, 118) banner=Y appbarTop=None
+t=10.50s sb=(123, 123, 118) banner=Y appbarTop=None
