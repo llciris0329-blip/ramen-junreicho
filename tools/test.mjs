@@ -10,7 +10,7 @@ import { findAdsProblems } from './app/check-release.mjs';
 import { GENRES, GENRE_BY_KEY, COLLECTIBLE_GENRES } from '../src/js/genres.js';
 import { PREFECTURES } from '../src/js/prefectures.js';
 import { RANKS, rankFor, summarize, badgesFor, badgesForDisplay, BADGES } from '../src/js/rank.js';
-import { bannerWanted, onRecordSaved, markInterstitialShown, initialInterstitialState, INTERSTITIAL_GAP_MS, interstitialAllowedNow, INTERSTITIAL_MAX_DELAY_MS } from '../src/js/ads-policy.js';
+import { bannerWanted, onRecordSaved, markInterstitialShown, initialInterstitialState, INTERSTITIAL_GAP_MS, interstitialAllowedNow, INTERSTITIAL_MAX_DELAY_MS, createInsetGate, createTouchTracker, SAT_SETTLE_MS, SAT_POLL_MS, SAT_FALLBACK_MS, BANNER_SHOW_DELAY_MS, TOUCH_STALE_MS } from '../src/js/ads-policy.js';
 import { TEST_ADS, PRODUCTION_ADS, adsFor, isTestAds } from '../src/ads-config.js';
 import { parseBackup, makeBackup, sanitizeRecord } from '../src/js/backup.js';
 import { filterShops, sortByDistance, searchByName, normalizeText, activeFilterCount, DEFAULT_FILTER } from '../src/js/filter.js';
@@ -601,7 +601,7 @@ await test('1.0.17（オーナーの指示）：全画面でバナーは最上�
   assert.match(n, /height:var\(--sat\)/, 'ステータスバーの高さは CSS の --sat で測る（プラグインが足す値と同じ元）');
   // 全画面の広告の間はバナーを隠し、閉じてから1秒は出さない
   assert.match(n, /const want = ads\.want && !ads\.fullScreen;/);
-  assert.match(n, /const wait = Math\.max\(showGate\(\), ads\.fullScreenEndAt \+ 1000 - Date\.now\(\)\);/);
+  assert.match(n, /const wait = Math\.max\(showGate\(\), ads\.fullScreenEndAt \+ 1000 - Date\.now\(\), iw\.wait\);/);
   assert.match(n, /\.then\(\(\) => fullScreenCoverStart\(\)\)\n\s*\.then\(\(\) => AdMob\.showRewardVideoAd\(\)\)/, 'リワード広告の前に隠す');
   assert.match(n, /fullScreenCoverStart\(\)\.then\(\(\) => AdMob\.showInterstitial\(\)\)/, '全画面広告の前に隠す');
   assert.equal((n.match(/finished = true; fullScreenCoverEnd\(\);/g) || []).length, 2, '閉じたら戻す');
@@ -621,14 +621,111 @@ await test('1.0.17（オーナーの指示）：全画面でバナーは最上�
   const html = read('src/index.html');
   assert.equal((html.match(/class="adfree-row"/g) || []).length, 3);
 });
+await test('1.0.17（審査8回目 必ず1・QA 20回目 低-1）：全画面の広告を閉じたあと、--sat がバナーを置いたときの値に戻ってから1秒たつまで出さない', () => {
+  const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  // 決まり（ads-policy.js）：閉じた直後 --sat が 0 → 1.34 秒後に 24 に戻る（QA 20回目のリワード広告）
+  const g = createInsetGate();
+  const t0 = 100000;
+  g.note(24, t0 - 60000); // 起動時から 24
+  assert.deepEqual(g.wait(24, 24, t0 - 30000), { wait: 0, adopt: false }, 'ずれていなければ待たない（起動時にも待たない）');
+  // 閉じた直後：0（置いたときは 24）→ 待つ
+  let r = g.wait(0, 24, t0);
+  assert.equal(r.adopt, false); assert.ok(r.wait >= SAT_POLL_MS, 'ずれている間は確かめ直す');
+  r = g.wait(0, 24, t0 + 1000);
+  assert.ok(r.wait > 0, '閉じてから1秒たっても、ずれていれば出さない');
+  // 1.34 秒で戻る → そこから1秒は待つ
+  r = g.wait(24, 24, t0 + 1340);
+  assert.equal(r.wait, SAT_SETTLE_MS, '戻った直後は、中身が動いたばかりなので1秒待つ');
+  r = g.wait(24, 24, t0 + 1340 + 600);
+  assert.equal(r.wait, 400);
+  assert.deepEqual(g.wait(24, 24, t0 + 2340), { wait: 0, adopt: false }, '戻って1秒たったら出してよい');
+  // 3 秒かかる端末（エミュレーターで測った最長）でも、戻るまでは出さない
+  const g2 = createInsetGate();
+  g2.note(24, 0);
+  for (let t = 1000; t < 3000; t += 200) assert.ok(g2.wait(0, 24, t).wait > 0, `${t}ms：まだずれている`);
+  assert.equal(g2.wait(24, 24, 3000).wait, SAT_SETTLE_MS);
+  // 戻らない（その端末では本当に 0 のまま）：SAT_FALLBACK_MS たったら、いまの値を基準にして出す（それまでは出さない）
+  const g3 = createInsetGate();
+  g3.note(24, 0);
+  g3.wait(0, 24, 1000); // 1000ms で 0 になったのを知る
+  assert.ok(g3.wait(0, 24, 1000 + SAT_FALLBACK_MS - 1).wait > 0, 'まだ待つ');
+  assert.deepEqual(g3.wait(0, 24, 1000 + SAT_FALLBACK_MS), { wait: 0, adopt: true }, '戻らなければ、いまの値を基準にする');
+  assert.deepEqual(g3.wait(0, 24, 1000 + SAT_FALLBACK_MS + 500), { wait: 0, adopt: true }, 'ほかの決まり（指）で待たされても、続けて基準を替えられる');
+  assert.deepEqual(g3.wait(0, 0, 1000 + SAT_FALLBACK_MS + 600), { wait: 0, adopt: false }, '基準を替えたあとは、ずれていない');
+  // 揺れ続けるときは、待ちきっても値が落ち着いてから1秒たつまで出さない
+  const g4 = createInsetGate();
+  g4.note(24, 0);
+  g4.wait(0, 24, 100);
+  g4.wait(10, 24, SAT_FALLBACK_MS + 50);
+  assert.ok(g4.wait(10, 24, SAT_FALLBACK_MS + 500).wait > 0, '変わって1秒たつまでは出さない');
+  assert.equal(g4.wait(10, 24, SAT_FALLBACK_MS + 1050).adopt, true);
+  assert.equal(g.matches(23.6, 24), true, '1px 未満の差は同じとみなす（CSS は整数に切り捨て）');
+  assert.ok(SAT_FALLBACK_MS >= 3000, 'エミュレーターで測った最長（3 秒）より長く待つ');
+  // native.js：つなぎ方
+  const n = read('src/js/native.js');
+  assert.match(n, /import \{ createInsetGate \} from '\.\/ads-policy\.js';/);
+  assert.match(n, /satWatcher = new ResizeObserver\(\(\) => \{ noteSat\(\); syncBanner\(\); \}\);/, '--sat が変わったら確かめ直す');
+  assert.match(n, /if \(want && ads\.shown && !insetGate\.matches\(noteSat\(\), ads\.placedSat\)\) \{ await AdMob\.hideBanner\(\); ads\.shown = false; \}/, '出している間にずれたら、すぐ隠す');
+  assert.equal((n.match(/ads\.placedSat = noteSat\(\);/g) || []).length, 3, 'バナーを置いたとき（2か所）と、基準を替えたときに --sat を残す');
+  assert.ok(n.indexOf('if (adopt) ads.placedSat = noteSat();') < n.indexOf('await AdMob.resumeBanner()'));
+  assert.match(n, /ads\.ready = true;\n\s*watchStatusBar\(\);/);
+  // 前提：プラグインのバナーの枠は、inset が届くたびに上の margin を付け直す（基準を替えて出したときに位置がそろう理由）
+  const ad = read('node_modules/@capacitor-community/admob/android/src/main/java/com/getcapacitor/community/admob/banner/BannerExecutor.java');
+  assert.match(ad, /mAdViewLayout\.setOnApplyWindowInsetsListener\(\(v, insets\) -> \{/, 'バナーの枠が inset を受け取り直す作りが変わったら、確かめ直す');
+});
+await test('1.0.17（QA 20回目 低-2）：スクロールの開始（pointercancel）は「指が離れた」と数えない', () => {
+  // QA の記録：pointerdown 0ms → pointercancel 309ms → （指は触れたまま）→ touchend 4,001ms
+  const t = createTouchTracker();
+  t.note('pointerdown', { pointerId: 1 }, 0);
+  t.note('touchstart', { touches: 1 }, 5);
+  t.note('pointercancel', { pointerId: 1 }, 309);
+  assert.equal(t.wait(1311), 250, '1,311ms：指はまだ触れているので出さない（以前はここで出ていた）');
+  t.note('touchmove', { touches: 1 }, 3000);
+  assert.equal(t.wait(3900), 250);
+  t.note('touchend', { touches: 0 }, 4001);
+  assert.equal(t.wait(4500), 501, '指が離れてから1秒は待つ');
+  assert.equal(t.wait(5001), 0);
+  // ふつうのタップ
+  const u = createTouchTracker();
+  u.note('pointerdown', { pointerId: 7 }, 0); u.note('touchstart', { touches: 1 }, 1);
+  u.note('pointerup', { pointerId: 7 }, 80);
+  assert.equal(u.wait(500), BANNER_SHOW_DELAY_MS - 420, 'pointerup で離れたと数える');
+  u.note('touchend', { touches: 0 }, 82);
+  assert.equal(u.wait(1082), 0);
+  // 2本の指：1本離しても、まだ触れている
+  const m = createTouchTracker();
+  m.note('pointerdown', { pointerId: 1 }, 0); m.note('pointerdown', { pointerId: 2 }, 10);
+  m.note('pointerup', { pointerId: 1 }, 100);
+  assert.equal(m.wait(5000), 250, '残りの指があるうちは出さない');
+  m.note('pointerup', { pointerId: 2 }, 200);
+  assert.equal(m.wait(1200), 0);
+  // touchend が届かないまま（触った部品が消えたなど）：pointercancel のあと TOUCH_STALE_MS 何も来なければ離れたと数える
+  const s = createTouchTracker();
+  s.note('pointerdown', { pointerId: 3 }, 0); s.note('pointercancel', { pointerId: 3 }, 300);
+  assert.equal(s.wait(300 + TOUCH_STALE_MS - 1), 250);
+  assert.equal(s.wait(300 + TOUCH_STALE_MS), 0, 'バナーが出ないままにならない');
+  // 指を置いたまま止めている（pointerdown だけ）は、長くても出さない
+  const h = createTouchTracker();
+  h.note('pointerdown', { pointerId: 4 }, 0);
+  assert.equal(h.wait(60000), 250);
+  // touchcancel（着信など）も、残りの指が 0 本なら離れたと数える
+  const c = createTouchTracker();
+  c.note('pointerdown', { pointerId: 5 }, 0); c.note('pointercancel', { pointerId: 5 }, 50); c.note('touchcancel', { touches: 0 }, 60);
+  assert.equal(c.wait(1060), 0);
+  const app = fs.readFileSync(path.join(ROOT, 'src/js/app.js'), 'utf8');
+  assert.match(app, /for \(const ev of \['pointerdown', 'pointerup', 'pointercancel'\]\)/);
+  assert.match(app, /for \(const ev of \['touchstart', 'touchmove', 'touchend', 'touchcancel'\]\) \{\n\s*window\.addEventListener\(ev, e => touch\.note\(ev, \{ touches: e\.touches \? e\.touches\.length : 0 \}\), \{ capture: true, passive: true \}\);/);
+  assert.ok(!/\['pointercancel', false\]/.test(app), '以前の「pointercancel＝離れた」に戻さない');
+});
 await test('1.0.11（QA 13回目）：バナーを出し直すのは指の操作から1秒後・幕のバナーの場所は押しても閉じない・広告なしが切れてもその場で出さない', () => {
   const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
   const n = read('src/js/native.js'), app = read('src/js/app.js'), ui = read('src/js/ui.js');
-  assert.match(n, /if \(want && !ads\.shown\) \{\n\s*const wait = Math\.max\(showGate\(\), /, '出す前に必ず共通の決まりを通す');
+  assert.match(n, /if \(want && !ads\.shown\) \{\n\s*const iw = insetGate\.wait\(statusBarHeight\(\), ads\.placedSat\);\n\s*const wait = Math\.max\(showGate\(\), /, '出す前に必ず共通の決まりを通す');
   assert.equal((n.match(/AdMob\.resumeBanner\(\)|AdMob\.showBanner\(/g) || []).length, 3, 'バナーを出す呼び出しは syncBanner の中だけ');
   assert.ok(n.indexOf('const wait = Math.max(showGate()') < n.indexOf('await AdMob.resumeBanner()'), '決まりを通してから出す');
-  assert.match(app, /const BANNER_SHOW_DELAY_MS = 1000;/);
-  assert.match(app, /if \(touch\.down\) return 250;/, '指が触れている間は出さない');
+  assert.match(read('src/js/ads-policy.js'), /export const BANNER_SHOW_DELAY_MS = 1000;/);
+  assert.match(read('src/js/ads-policy.js'), /if \(t\.down\) return 250;/, '指が触れている間は出さない');
+  assert.match(app, /export const bannerShowWait = \(now = Date\.now\(\)\) => touch\.wait\(now\);/);
   assert.match(ui, /if \(e\.target === back && backdropGuard\(e\.clientY\)\) return;/, 'バナーの場所の幕は押しても何も起きない');
   assert.match(app, /adFreeView = adFreeNow\(\);/, 'タブを替えたときに広告なしを決め直す');
   assert.match(app, /if \(adFreeNow\(\)\) adFreeView = true;/, '広告なしを始めたら、すぐ隠す（切れたときだけ次のタブまで待つ）');

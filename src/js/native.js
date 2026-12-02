@@ -5,6 +5,7 @@
 // ・Android の戻るボタン
 // プラグインは window.Capacitor（アプリが入れる capacitor.js）から使う。
 import { adsFor, isTestAds } from '../ads-config.js';
+import { createInsetGate } from './ads-policy.js';
 
 const Cap = window.Capacitor;
 const reg = name => Cap.registerPlugin(name);
@@ -113,7 +114,7 @@ const GAP = 16; // 押しても閉じない範囲を、バナーの上下にど�
 export const AD_GAP = 12; // バナーと、その下の上の帯（タイトルの帯）の間の、押せないすき間（1.0.17）
 // 1.0.17（オーナーの指示）：バナーは全画面で、画面のいちばん上（ステータスバーのすぐ下）。TOP_CENTER・margin 0
 const BANNER_POS = { position: 'TOP_CENTER', margin: 0 };
-const ads = { init: null, ready: false, want: false, reserveOn: false, failed: false, placed: null, shown: false, created: false, height: 0, privacyRequired: false, fullScreen: false, fullScreenEndAt: 0, counts: { banner: 0, interstitial: 0 } };
+const ads = { init: null, ready: false, want: false, reserveOn: false, failed: false, placed: null, shown: false, created: false, height: 0, privacyRequired: false, fullScreen: false, fullScreenEndAt: 0, placedSat: null, counts: { banner: 0, interstitial: 0 } };
 // バナーの場所をあける（style.css の --ad-h・--ad-head）
 // バナーの場所は、バナーを出す画面すべてで常にあけておく（1.0.12。QA 14回目）。隠している間・待っている間・読み込む前も、
 // 中身の位置は変えない。あけるかどうか（reserveOn）は、app.js がタブを替えたとき・起動時にだけ決め直す（24時間広告なしの開始・終了など）。
@@ -142,6 +143,25 @@ let bannerQueue = Promise.resolve();
 let showGate = () => 0;
 let gateTimer = null;
 export function setBannerShowGate(fn) { showGate = fn; }
+// ---------- 上の inset（--sat）を見張る（1.0.17・審査8回目 必ず1／QA 20回目 低-1。決まりは ads-policy.js の createInsetGate） ----------
+// 全画面広告・リワード広告を閉じた直後は、Android のステータスバーが 0.3〜3 秒ほど消えたままで、--sat が 0 になり、
+// 上の帯・中身が 24dp 上にずれる（広告の全画面表示の名残。エミュレーターで測った。閉じたときに SystemBars.show() を呼んでも
+// 確かな差は出なかったので、ずれそのものは防げない）。その間にバナーを出すと、ずれた上の帯にバナーが重なり、すき間が無くなる。そこで
+//   ・出し直すのは、--sat がバナーを置いたときの値に戻り、そのあと 1 秒たってから
+//   ・出している間に --sat が置いたときの値から変わったら、すぐ隠して、同じ決まりで出し直す
+//   ・戻らないまま 5 秒たったら（その端末では本当に 0 のままなど）、いまの値を新しい基準にして出す
+// プラグインのバナーの枠は、inset が届くたびに上の margin を「その時の inset の top」で付け直す（BannerExecutor.java の
+// setOnApplyWindowInsetsListener）ので、出し直したバナーの上の端は、CSS と同じ「いまの --sat」にそろう（npm test で見張る）
+const insetGate = createInsetGate();
+const noteSat = () => insetGate.note(statusBarHeight());
+// --sat が変わったら（ResizeObserver が見えない箱の高さの変化を知らせる）、出しているバナーを隠すか、待っているバナーを確かめ直す
+let satWatcher = null;
+function watchStatusBar() {
+  if (satWatcher || typeof ResizeObserver !== 'function') return;
+  statusBarHeight();
+  satWatcher = new ResizeObserver(() => { noteSat(); syncBanner(); });
+  satWatcher.observe(satProbe);
+}
 function syncBanner() {
   bannerQueue = bannerQueue.then(async () => {
     if (!ads.ready) return;
@@ -158,23 +178,31 @@ function syncBanner() {
     if (ads.created && ads.placed !== key) {
       if (ads.shown) { await AdMob.hideBanner(); ads.shown = false; }
       await AdMob.showBanner({ adId: ADS.banner, adSize: 'ADAPTIVE_BANNER', position: BANNER_POS.position, margin: BANNER_POS.margin, isTesting: IS_TEST_ADS });
-      ads.placed = key;
+      ads.placed = key; ads.placedSat = noteSat();
       if (!want) { applySpace(); return; }
     }
+    // 出している間に上の inset（--sat）が置いたときの値から変わったら、すぐ隠す（中身とバナーの位置がずれたまま出さない）
+    if (want && ads.shown && !insetGate.matches(noteSat(), ads.placedSat)) { await AdMob.hideBanner(); ads.shown = false; }
+    let adopt = false;
     if (want && !ads.shown) {
-      const wait = Math.max(showGate(), ads.fullScreenEndAt + 1000 - Date.now());
+      const iw = insetGate.wait(statusBarHeight(), ads.placedSat);
+      const wait = Math.max(showGate(), ads.fullScreenEndAt + 1000 - Date.now(), iw.wait);
       if (wait > 0) {
         clearTimeout(gateTimer);
         gateTimer = setTimeout(syncBanner, wait);
         applySpace();
         return;
       }
+      adopt = iw.adopt;
     }
     if (want && !ads.shown) {
-      if (ads.created) await AdMob.resumeBanner();
-      else {
+      if (ads.created) {
+        // 戻らないまま待ちきったとき：いまの --sat を基準にする（プラグインがいまの inset で margin を付け直しているので、位置はそろう）
+        if (adopt) ads.placedSat = noteSat();
+        await AdMob.resumeBanner();
+      } else {
         await AdMob.showBanner({ adId: ADS.banner, adSize: 'ADAPTIVE_BANNER', position: BANNER_POS.position, margin: BANNER_POS.margin, isTesting: IS_TEST_ADS });
-        ads.created = true; ads.counts.banner++; ads.placed = key;
+        ads.created = true; ads.counts.banner++; ads.placed = key; ads.placedSat = noteSat();
       }
       ads.shown = true;
     } else if (!want && ads.shown) {
@@ -248,6 +276,7 @@ export function initAds({ beforeConsentForm = () => Promise.resolve() } = {}) {
     });
     AdMob.addListener('bannerAdFailedToLoad', () => { ads.height = 0; applySpace(); });
     ads.ready = true;
+    watchStatusBar();
     syncBanner();
     return true;
   })().catch(e => { console.warn('広告を準備できませんでした：', e && e.message); ads.failed = true; return false; });
@@ -294,7 +323,7 @@ async function showRewardedOnce() {
 }
 
 // 確認用（エミュレーターでの確認で使う）
-export const adDebug = () => ({ mode: adsMode, ready: ads.ready, bannerShown: ads.shown, bannerHeight: ads.height, ...ads.counts });
+export const adDebug = () => ({ mode: adsMode, ready: ads.ready, bannerShown: ads.shown, bannerHeight: ads.height, placedSat: ads.placedSat, sat: statusBarHeight(), ...ads.counts });
 
 export const privacyOptionsRequired = () => ads.privacyRequired;
 export async function showPrivacyOptions() {

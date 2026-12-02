@@ -4,7 +4,7 @@ import { prefFullName } from './prefectures.js';
 import { TOKYO_STATION, formatDistance, distanceKm } from './geo.js';
 import { filterShops, sortByDistance, searchByName, activeFilterCount, DEFAULT_FILTER } from './filter.js';
 import { openStatus, OPEN_LABEL, todayHoursJa, closedAllDay } from './hours.js';
-import { bannerWanted } from './ads-policy.js';
+import { bannerWanted, createTouchTracker } from './ads-policy.js';
 import { state, saveFilter, loadShopData, loadPlaces, reloadUserData, checkRemoteShops } from './state.js';
 import { setBackdropGuard, esc, icon, toast, shopGenreChips, genreDot, genreBadge, openDialog, openSheet, closeTopDialog, setDialogListener, dialogOpen, dateShort } from './ui.js';
 import { createMap } from './map.js';
@@ -29,17 +29,17 @@ const ls = { get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch
 // ---------- 広告：いまの画面に合わせてバナー（画面のいちばん上・上の帯の上）を出す／隠す ----------
 function topScreen() { return pages.topPageType() || currentTab; }
 let adFreeView = false; // いまの画面で「広告なし」として扱うか（タブを替えたとき・起動時に決め直す）
-// 指の操作：最後に触った時刻と、いま触れているか（バナーを出し直してよいかの判断に使う）
-const touch = { down: false, at: 0 };
-const BANNER_SHOW_DELAY_MS = 1000;
-for (const [ev, down] of [['pointerdown', true], ['pointerup', false], ['pointercancel', false]]) {
-  window.addEventListener(ev, () => { touch.down = down; touch.at = Date.now(); }, true);
+// 指の操作：最後に触った時刻と、いま触れているか（バナーを出し直してよいかの判断に使う。決まりは ads-policy.js の createTouchTracker）
+// pointercancel（スクロールの開始）は「指が離れた」と数えない。離れたことは pointerup／touchend（残りの指 0 本）で知る（QA 20回目 低-2）
+const touch = createTouchTracker();
+for (const ev of ['pointerdown', 'pointerup', 'pointercancel']) {
+  window.addEventListener(ev, e => touch.note(ev, { pointerId: e.pointerId }), true);
+}
+for (const ev of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) {
+  window.addEventListener(ev, e => touch.note(ev, { touches: e.touches ? e.touches.length : 0 }), { capture: true, passive: true });
 }
 // バナーを出し直すまで、あと何ミリ秒待つか（0 なら出してよい）。指が触れている間・最後の操作から1秒たつまでは出さない
-export function bannerShowWait(now = Date.now()) {
-  if (touch.down) return 250;
-  return Math.max(0, touch.at + BANNER_SHOW_DELAY_MS - now);
-}
+export const bannerShowWait = (now = Date.now()) => touch.wait(now);
 function updateBanner() {
   if (!native) return;
   const screen = topScreen();

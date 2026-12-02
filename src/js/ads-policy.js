@@ -37,3 +37,69 @@ export const INTERSTITIAL_MAX_DELAY_MS = 1500; // 保存から1.5秒まで（「
 export function interstitialAllowedNow({ screen, dialogOpen = false, elapsedMs = 0 }) {
   return screen === 'records' && !dialogOpen && elapsedMs <= INTERSTITIAL_MAX_DELAY_MS;
 }
+
+// ---------- バナーを「隠れている → 出す」ときの決まり（画面に依存しない部分） ----------
+// 指の操作（QA 13回目 新中-1・QA 20回目 低-2）：指が離れていて、最後の操作から BANNER_SHOW_DELAY_MS たってから出す。
+// 「指が離れた」と数えるのは、pointerup／touchend で、画面に触れている指が1本も残っていないときだけ。
+// スクロールが始まると pointercancel が来るが、指はまだ画面の上にあるので「離れた」とは数えない（時刻だけ更新する）。
+// そのあとの touchend（残りの指 0 本）で離れたと知る。touchcancel（着信などで触れた状態が取り消されたとき）も、
+// 残りの指が 0 本なら離れたと数える（そうしないと、バナーがずっと出なくなるため）。
+// スクロール中は touchmove で時刻を更新する。pointercancel のあと touchend が届かないまま（触った部品が画面から消えると、
+// window まで届かないことがある）TOUCH_STALE_MS 何も来なければ、離れたと数える（バナーが出ないままになるのを防ぐ）
+export const BANNER_SHOW_DELAY_MS = 1000;
+export const TOUCH_STALE_MS = 5000;
+export function createTouchTracker() {
+  const t = { down: false, at: 0, pointers: new Set() };
+  return {
+    // type：pointerdown／pointerup／pointercancel／touchstart／touchmove／touchend／touchcancel。touches：touch の残りの指の数
+    note(type, { pointerId = 0, touches = 0 } = {}, now = Date.now()) {
+      t.at = now;
+      if (type === 'pointerdown' || type === 'touchstart') { if (type === 'pointerdown') t.pointers.add(pointerId); t.down = true; }
+      else if (type === 'pointerup') { t.pointers.delete(pointerId); if (t.pointers.size === 0) t.down = false; }
+      else if (type === 'pointercancel') t.pointers.delete(pointerId); // 指はまだ触れている（スクロール中）。down はそのまま
+      else if ((type === 'touchend' || type === 'touchcancel') && touches === 0) { t.pointers.clear(); t.down = false; }
+    },
+    // あと何ミリ秒待つか（0 なら出してよい）。指が触れている間は 250ms ごとに確かめ直す
+    wait(now = Date.now()) {
+      // pointer が1本も残っていない（pointercancel のあと touchend 待ち）まま長く何も来ないときは、離れたと数える
+      if (t.down && t.pointers.size === 0 && now - t.at >= TOUCH_STALE_MS) t.down = false;
+      if (t.down) return 250;
+      return Math.max(0, t.at + BANNER_SHOW_DELAY_MS - now);
+    },
+    get down() { return t.down; },
+  };
+}
+
+// 上の inset（CSS の --sat＝ステータスバーの高さ）（1.0.17・審査8回目 必ず1／QA 20回目 低-1）
+// 全画面広告・リワード広告を閉じた直後は、ステータスバーが消えたままで --sat が 0 になり、上の帯・中身が上にずれる。
+// その間にバナーを出すと、ずれた上の帯にバナーが重なる。そこで出すのは：
+//   ・--sat が、バナーを置いたときの値（placed）に戻り、そのあと SAT_SETTLE_MS たってから（中身が動いた直後に、そこへ出さない）
+//   ・戻らないまま SAT_FALLBACK_MS たったら（その端末では本当にその値のままなど）、いまの値を新しい基準にして出す（adopt）。
+//     このときも、値が変わってから SAT_SETTLE_MS たっていること
+// 戻るのを待つ間は SAT_POLL_MS ごとに確かめ直す
+export const SAT_SETTLE_MS = 1000;
+export const SAT_POLL_MS = 200;
+export const SAT_FALLBACK_MS = 5000;
+export function createInsetGate() {
+  const g = { last: null, changedAt: 0, mismatchSince: 0 };
+  const gate = {
+    // いまの --sat を残す。変わっていたら時刻も（最初の1回は「ずっと前から」として扱い、起動時に待たない）
+    note(h, now = Date.now()) {
+      if (g.last === null) g.last = h;
+      else if (Math.abs(h - g.last) >= 0.5) { g.last = h; g.changedAt = now; }
+      return h;
+    },
+    // placed：バナーを置いたときの --sat（まだ置いていなければ null）
+    matches: (h, placed) => placed === null || placed === undefined || Math.abs(h - placed) < 1,
+    // あと何ミリ秒待つか（wait）と、いまの値を基準にして出すか（adopt）
+    wait(h, placed, now = Date.now()) {
+      gate.note(h, now);
+      const settle = Math.max(0, g.changedAt + SAT_SETTLE_MS - now);
+      if (gate.matches(h, placed)) { g.mismatchSince = 0; return { wait: settle, adopt: false }; }
+      if (!g.mismatchSince) g.mismatchSince = now;
+      if (now - g.mismatchSince >= SAT_FALLBACK_MS && settle === 0) return { wait: 0, adopt: true }; // 基準を替えたら次から matches になる
+      return { wait: Math.max(SAT_POLL_MS, settle), adopt: false };
+    },
+  };
+  return gate;
+}
