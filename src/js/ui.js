@@ -8,7 +8,7 @@ export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;'
 // 線のアイコン（Lucide。src/assets/icons.svg）。絵文字は使わない
 export const icon = (name, cls = '') => `<svg class="i${cls ? ` ${cls}` : ''}" aria-hidden="true" focusable="false"><use href="assets/icons.svg#${name}"/></svg>`;
 
-// ---------- お知らせ（トースト）：下のタブのすぐ上に出す ----------
+// ---------- お知らせ（トースト）：ふだんは下のタブの上に出す（押せる部品があれば、その上） ----------
 let toastTimer = null;
 // お知らせは、押せる部品（店カード・保存の帯・「記録する」ボタン・下から出るシート）に重ねない（1.0.7 全体の決まり）。
 // 画面の下に出ている部品のうち、いちばん上の端より上に出す

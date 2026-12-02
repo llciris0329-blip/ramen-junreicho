@@ -1,5 +1,5 @@
 // Android アプリ（Capacitor）の中でだけ使う部品。Web 版では読み込まない（app.js がアプリの中のときだけ import する）。
-// ・広告（AdMob：@capacitor-community/admob）：同意（UMP）・下のバナー（タブのすぐ上）・全画面広告・リワード広告・プライバシー設定
+// ・広告（AdMob：@capacitor-community/admob）：同意（UMP）・画面のいちばん上のバナー（ステータスバーのすぐ下）・全画面広告・リワード広告・プライバシー設定
 // ・現在地（@capacitor/geolocation）
 // ・書き出したファイルの共有（@capacitor/filesystem・@capacitor/share）
 // ・Android の戻るボタン
@@ -110,54 +110,59 @@ function consentDebugOptions() {
 }
 
 const GAP = 16; // 押しても閉じない範囲を、バナーの上下にどれだけ広げるか
-export const BOTTOM_GAP = 12; // 下のバナーと、下のタブ（またはナビゲーションバー）・上の中身の間の、押せないすき間（1.0.15）
-const ads = { init: null, ready: false, want: false, offset: 0, reserveOn: false, failed: false, margin: null, shown: false, created: false, height: 0, privacyRequired: false, counts: { banner: 0, interstitial: 0 } };
-// バナーの高さぶん、画面の上をあける（style.css の --ad-top）
+export const AD_GAP = 12; // バナーと、その下の上の帯（タイトルの帯）の間の、押せないすき間（1.0.17）
+// 1.0.17（オーナーの指示）：バナーは全画面で、画面のいちばん上（ステータスバーのすぐ下）。TOP_CENTER・margin 0
+const BANNER_POS = { position: 'TOP_CENTER', margin: 0 };
+const ads = { init: null, ready: false, want: false, reserveOn: false, failed: false, placed: null, shown: false, created: false, height: 0, privacyRequired: false, fullScreen: false, fullScreenEndAt: 0, counts: { banner: 0, interstitial: 0 } };
+// バナーの場所をあける（style.css の --ad-h・--ad-head）
 // バナーの場所は、バナーを出す画面すべてで常にあけておく（1.0.12。QA 14回目）。隠している間・待っている間・読み込む前も、
 // 中身の位置は変えない。あけるかどうか（reserveOn）は、app.js がタブを替えたとき・起動時にだけ決め直す（24時間広告なしの開始・終了など）。
-//   --ad-top：リスト・記録一覧・図鑑・店の詳細の上にあける高さ（バナー＋下のすき間）。バナーを出さない画面の CSS は使わない
-//   --ad-map：地図の上（検索欄とジャンルの段の下）にあける高さ（上のすき間＋バナー＋下のすき間）
+//   --ad-h：バナーの高さ
+//   --ad-head：上の帯（タイトルの帯）の上にあける高さ（バナー＋すき間 12）。上の帯・中身は、この分だけ下がる。
+//              CSS では、バナーを出すページ（店の詳細）とタブの画面だけが使う（--ad-here。ほかのページは 0）
 // 高さは、読み込む前は画面の幅から見積もり（アダプティブバナーの高さ）、届いたらその高さ（起動直後に1回だけ変わることがある）
 const estimateBannerHeight = () => Math.max(50, Math.min(90, Math.round(window.innerWidth * 50 / 320)));
 function applySpace() {
   const on = ads.shown && ads.height > 0;
   const h = ads.height || estimateBannerHeight();
-  // 1.0.15（審査6回目の推薦案）：バナーは下のタブの上に、上下とも 12px の押せないすき間をあけて置く。中身の下側に「すき間＋バナー＋すき間」をあける
-  document.documentElement.style.setProperty('--ad-bottom', `${ads.reserveOn ? h + BOTTOM_GAP * 2 : 0}px`);
-  document.documentElement.style.setProperty('--ad-top', '0px');
-  document.documentElement.style.setProperty('--ad-map', '0px');
-  document.documentElement.classList.toggle('banner-on', on); // バナーの近くの「広告を24時間消す」を押せるようにする
+  document.documentElement.style.setProperty('--ad-h', `${ads.reserveOn ? h : 0}px`);
+  document.documentElement.style.setProperty('--ad-head', `${ads.reserveOn ? h + AD_GAP : 0}px`);
+  document.documentElement.classList.toggle('banner-on', on); // 「広告を24時間消す」を押せるようにする
   document.documentElement.classList.toggle('ad-reserved', !!ads.reserveOn); // その行の場所も、あけている間は取っておく（中身を動かさない）
   window.dispatchEvent(new Event('rj-adspace')); // 地図の大きさを合わせ直す
 }
 // バナーの場所をあけるか（タブを替えたとき・起動時にだけ呼ぶ）
 export function setBannerReserve(on) { ads.reserveOn = !!on; applySpace(); }
 export const adsUnavailable = () => ads.failed === true;
-// バナーの位置：上の帯（--header-h）のすぐ下。ステータスバーの高さはプラグインが足す
-const headerHeight = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h')) || 56;
 
 let bannerQueue = Promise.resolve();
 // バナーを「隠れている → 出す」ときの共通の決まり（QA 13回目 新中-1）：最後の指の操作から1秒以上たち、指が離れているときだけ出す。
-// app.js が setBannerShowGate で「あと何ミリ秒待つか」を返す関数を渡す（0 なら今出してよい）。待つときは、その時間のあとにもう一度確かめる
+// app.js が setBannerShowGate で「あと何ミリ秒待つか」を返す関数を渡す（0 なら今出してよい）。待つときは、その時間のあとにもう一度確かめる。
+// 全画面の広告（全画面広告・リワード広告）を閉じたあとも1秒待つ（閉じるボタンは画面の上の端にあり、バナーの場所に近いため。1.0.17）
 let showGate = () => 0;
 let gateTimer = null;
 export function setBannerShowGate(fn) { showGate = fn; }
 function syncBanner() {
   bannerQueue = bannerQueue.then(async () => {
     if (!ads.ready) return;
-    // バナーの位置（1.0.13）：画面の下から offset（下のタブの高さ。タブの無い店の詳細のページは 0）の所に、下の端を付ける。
-    // Android のナビゲーションバーの高さは、プラグインが margin に足す（AdMob.java の insets の処理。SystemBars の insetsHandling: css）
-    const margin = await pluginMargin();
-    // 位置を変えるとき（地図⇔店の詳細など）は、いったん隠してから新しい位置に置き、出し直すのは決まり（1秒・指が離れてから）に従う。
-    // 出したまま位置を変えると、ナビゲーションバーの高さを足し直すまでの1コマ、ずれた所に見えることがあるため（QA 16回目）
-    if (ads.created && ads.margin !== margin) {
+    // 全画面の広告を出している間は、バナーを隠す
+    const want = ads.want && !ads.fullScreen;
+    // バナーの位置（1.0.17）：画面のいちばん上。AdMob のプラグインは、TOP_CENTER のとき margin に「自分の枠に届いた上の inset
+    // （systemBars と displayCutout の top）」を足す（BannerExecutor.java）。その inset は、Capacitor の SystemBars（insetsHandling: css）が
+    // 子に渡す値で、CSS の --safe-area-inset-top も同じ値から作られる（SystemBars.java の initWindowInsetsListener：同じ newInsets を返し、
+    // injectSafeAreaCSS に渡す。古い WebView（139 以下）では decor に余白を付け、どちらも 0）。上の inset はキーボードでは変わらない。
+    // だから margin 0 で、バナーの上の端は CSS の --sat（ステータスバーの下の端）にそろう。補正は要らない（spec 23章）
+    const key = `${BANNER_POS.position}:${BANNER_POS.margin}`;
+    // 位置を変えるときは、いったん隠してから新しい位置に置き、出し直すのは決まり（1秒・指が離れてから）に従う（QA 16回目）。
+    // 1.0.17 では位置は1つだけ（いつも TOP_CENTER・margin 0）なので、起動後に位置が変わることは無い
+    if (ads.created && ads.placed !== key) {
       if (ads.shown) { await AdMob.hideBanner(); ads.shown = false; }
-      await AdMob.showBanner({ adId: ADS.banner, adSize: 'ADAPTIVE_BANNER', position: 'BOTTOM_CENTER', margin, isTesting: IS_TEST_ADS });
-      ads.margin = margin;
-      if (!ads.want) { applySpace(); return; }
+      await AdMob.showBanner({ adId: ADS.banner, adSize: 'ADAPTIVE_BANNER', position: BANNER_POS.position, margin: BANNER_POS.margin, isTesting: IS_TEST_ADS });
+      ads.placed = key;
+      if (!want) { applySpace(); return; }
     }
-    if (ads.want && !ads.shown) {
-      const wait = showGate();
+    if (want && !ads.shown) {
+      const wait = Math.max(showGate(), ads.fullScreenEndAt + 1000 - Date.now());
       if (wait > 0) {
         clearTimeout(gateTimer);
         gateTimer = setTimeout(syncBanner, wait);
@@ -165,14 +170,14 @@ function syncBanner() {
         return;
       }
     }
-    if (ads.want && !ads.shown) {
+    if (want && !ads.shown) {
       if (ads.created) await AdMob.resumeBanner();
       else {
-        await AdMob.showBanner({ adId: ADS.banner, adSize: 'ADAPTIVE_BANNER', position: 'BOTTOM_CENTER', margin, isTesting: IS_TEST_ADS });
-        ads.created = true; ads.counts.banner++; ads.margin = margin;
+        await AdMob.showBanner({ adId: ADS.banner, adSize: 'ADAPTIVE_BANNER', position: BANNER_POS.position, margin: BANNER_POS.margin, isTesting: IS_TEST_ADS });
+        ads.created = true; ads.counts.banner++; ads.placed = key;
       }
       ads.shown = true;
-    } else if (!ads.want && ads.shown) {
+    } else if (!want && ads.shown) {
       await AdMob.hideBanner();
       ads.shown = false;
     }
@@ -181,36 +186,37 @@ function syncBanner() {
   return bannerQueue;
 }
 // バナーを出したい（true）・隠したい（false）。広告の準備ができていなければ、できたときに合わせる
-// offset：画面の下（CSS のナビゲーションバーの上）からバナーの下の端までの高さ（下のタブの高さ＋すき間 12。タブの無いページはすき間 12 だけ）
 // eligible：ダイアログを閉じたら出す画面か（ダイアログの幕の「バナーの場所」を押しても閉じないようにするため）
-export function setBannerWanted(want, { offset = 0, eligible = want } = {}) {
+export function setBannerWanted(want, { eligible = want } = {}) {
   ads.want = !!want; ads.eligible = !!eligible;
-  ads.offset = Math.max(0, Math.round(offset));
   return syncBanner();
 }
+// 全画面の広告を出す直前（隠し終わるまで待つ）と、閉じたあと
+async function fullScreenCoverStart() { ads.fullScreen = true; await syncBanner(); }
+function fullScreenCoverEnd() {
+  if (!ads.fullScreen) return;
+  ads.fullScreen = false; ads.fullScreenEndAt = Date.now();
+  syncBanner();
+}
 export const BANNER_GAP = GAP;
+// ステータスバーの高さ（CSS の --sat を、見えない小さな箱で測る。プラグインが margin に足す上の inset と同じ値）
+let satProbe = null;
+function statusBarHeight() {
+  if (!satProbe) {
+    satProbe = document.createElement('div');
+    satProbe.setAttribute('aria-hidden', 'true');
+    satProbe.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:var(--sat);visibility:hidden;pointer-events:none';
+    document.body.appendChild(satProbe);
+  }
+  return satProbe.getBoundingClientRect().height;
+}
 // バナーの場所（画面の上からの位置。CSS の px）。まだ作っていない・24時間広告なしのときは null。
 // ダイアログ・シートの暗い幕のうち、この範囲を押しても閉じない（閉じた直後にそこへバナーが出るのを防ぐ）
-// プラグインに渡す margin（1.0.16）：offset をそのまま渡す。AdMob のプラグインは、自分の枠に届いた inset（ナビゲーションバー）を足す。
-// その inset は、Capacitor の SystemBars（insetsHandling: css）が子に渡す値で、CSS の --safe-area-inset-bottom も同じ値から作られる
-// （SystemBars.java の initWindowInsetsListener：同じ newInsets を返し、injectSafeAreaCSS に渡す。古い WebView では decor に余白を付け、
-// どちらも 0。キーボードが出ている間は、どちらも 0）。だから「CSS のナビゲーションバー＝プラグインが足す高さ」になり、補正は要らない。
-// 1.0.15 の補正（InsetsPlugin でルートの inset を読んで差し引く）は、古い WebView でルートの値（48）と実際に足す値（0）が違い、
-// バナーがタブに重なったのでやめた（QA 18回目 高-1）。端数（CSS は整数に切り捨て）の1px 未満のずれは、タブの上の線で吸収する
-async function pluginMargin() {
-  return Math.max(0, Math.ceil(ads.offset));
-}
-// ナビゲーションバーの高さ（CSS の --sab。下のタブの高さ − --tab-h で測る）
-function navBarHeight() {
-  const tabs = document.querySelector('.tabs');
-  const tabH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tab-h')) || 68;
-  return tabs ? Math.max(0, tabs.getBoundingClientRect().height - tabH) : 0;
-}
 export function bannerZone() {
   if (!ads.created || !ads.height || !ads.eligible) return null;
-  // バナーの下の端：タブのある画面はタブの上の端、タブの無いページ（店の詳細）は「画面の下の端 − ナビゲーションバー」
-  const base = window.innerHeight - navBarHeight() - ads.offset;
-  return { top: base - ads.height - GAP, bottom: base + GAP };
+  // バナーの上の端：ステータスバーの下の端（margin 0）。どの画面でも同じ
+  const top = statusBarHeight() + BANNER_POS.margin;
+  return { top: top - GAP, bottom: top + ads.height + GAP };
 }
 
 // 起動時に1回：同意（UMP）→ 広告の初期化。13歳以上向けのアプリとして扱う（子ども向けの扱いはしない）
@@ -271,11 +277,12 @@ async function showRewardedOnce() {
   return new Promise(resolve => {
     let rewarded = false, finished = false;
     const handles = [];
-    const finish = v => { if (finished) return; finished = true; handles.forEach(h => h.then(x => x.remove()).catch(() => {})); resolve(v); };
+    const finish = v => { if (finished) return; finished = true; fullScreenCoverEnd(); handles.forEach(h => h.then(x => x.remove()).catch(() => {})); resolve(v); };
     handles.push(AdMob.addListener('onRewardedVideoAdReward', () => { rewarded = true; }));
     handles.push(AdMob.addListener('onRewardedVideoAdDismissed', () => finish(rewarded ? 'rewarded' : 'dismissed')));
     handles.push(AdMob.addListener('onRewardedVideoAdFailedToShow', () => finish('unavailable')));
     Promise.all(handles)
+      .then(() => fullScreenCoverStart())
       .then(() => AdMob.showRewardVideoAd())
       .then(item => { if (item && item.type !== undefined) rewarded = true; ads.counts.rewarded = (ads.counts.rewarded || 0) + 1; })
       .catch(e => {
@@ -323,7 +330,7 @@ async function showInterstitialOnce(canShow, onShowing) {
   return new Promise(resolve => {
     let finished = false;
     const handles = [];
-    const finish = v => { if (finished) return; finished = true; handles.forEach(h => h.then(x => x.remove()).catch(() => {})); resolve(v); };
+    const finish = v => { if (finished) return; finished = true; fullScreenCoverEnd(); handles.forEach(h => h.then(x => x.remove()).catch(() => {})); resolve(v); };
     handles.push(AdMob.addListener('interstitialAdDismissed', () => finish('shown')));
     handles.push(AdMob.addListener('interstitialAdFailedToShow', () => { inter.ready = false; finish('unavailable'); }));
     Promise.all(handles).then(() => {
@@ -331,7 +338,7 @@ async function showInterstitialOnce(canShow, onShowing) {
       if (!canShow()) { finish('skipped'); return undefined; }
       inter.ready = false; // 一度出した広告は使えない
       onShowing();
-      return AdMob.showInterstitial().then(() => { ads.counts.interstitial++; });
+      return fullScreenCoverStart().then(() => AdMob.showInterstitial()).then(() => { ads.counts.interstitial++; });
     }).catch(e => { console.warn('全画面広告を出せませんでした：', e && e.message); finish('unavailable'); });
   });
 }

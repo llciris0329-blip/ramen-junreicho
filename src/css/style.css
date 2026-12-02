@@ -19,7 +19,11 @@
   --shadow-2: 0 6px 20px rgba(60, 30, 20, .18);
   --header-h: 56px;
   --tab-h: 68px;
-  --ad-top: 0px;     /* 1.0.12 までの上のバナーの高さ（1.0.13 からは使わず 0。下のバナーは --ad-bottom） */
+  /* 1.0.17：画面のいちばん上のバナー。native.js が入れる（--ad-h：バナーの高さ、--ad-head：バナー＋下のすき間 12。あけないときは 0）。
+     --ad-here：いまの場所で上の帯の上にあける高さ（タブの画面・店の詳細は --ad-head、バナーを出さないページは 0） */
+  --ad-h: 0px;
+  --ad-head: 0px;
+  --ad-here: var(--ad-head);
   /* Android アプリでは Capacitor が --safe-area-inset-* を入れる。ブラウザでは env() を使う */
   --sat: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
   --sab: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
@@ -53,11 +57,14 @@ svg.i.fill { fill: var(--accent); stroke: var(--accent); }
 svg.i.off { fill: var(--line); stroke: var(--line); }
 
 /* ---------- 上の帯（のれん。下に切れ込み） ---------- */
+/* 1.0.17：上から「ステータスバー（--sat。上の帯の色）→ バナーの場所（--ad-here＝バナー＋すき間 12。背景の色・押しても何も起きない）→ 上の帯」。
+   バナーの場所は ::before で背景の色にする（バナーを隠している間・読み込む前も、同じ高さのまま） */
 .appbar, .page-bar {
   position: fixed; top: 0; left: 0; right: 0; z-index: 20;
-  height: calc(var(--header-h) + var(--sat)); padding: var(--sat) 4px 0 16px;
+  height: calc(var(--header-h) + var(--sat) + var(--ad-here)); padding: calc(var(--sat) + var(--ad-here)) 4px 0 16px;
   display: flex; align-items: center; gap: 8px; background: var(--appbar); color: #fff;
 }
+.appbar::before, .page-bar::before { content: ""; position: absolute; left: 0; right: 0; top: var(--sat); height: var(--ad-here); background: var(--bg); pointer-events: none; }
 .appbar::after, .page-bar::after {
   content: ""; position: absolute; left: 0; right: 0; bottom: -6px; height: 6px; pointer-events: none; background:
   linear-gradient(90deg, var(--appbar) calc(25% - 1px), transparent calc(25% - 1px), transparent calc(25% + 1px), var(--appbar) calc(25% + 1px),
@@ -72,11 +79,10 @@ svg.i.off { fill: var(--line); stroke: var(--line); }
 .icon-btn:active { background: rgba(255,255,255,.15); }
 
 /* ---------- 画面（タブ） ---------- */
-main { position: fixed; top: calc(var(--header-h) + var(--sat)); bottom: calc(var(--tab-h) + var(--sab)); left: 0; right: 0; }
-/* （1.0.12 まで）上のバナーが出ているときは、スクロールする範囲そのものをバナーの下から始める（中身がバナーの下にもぐらない） */
-.screen { position: absolute; top: var(--ad-top); left: 0; right: 0; bottom: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-top: 6px; }
+main { position: fixed; top: calc(var(--header-h) + var(--sat) + var(--ad-here)); bottom: calc(var(--tab-h) + var(--sab)); left: 0; right: 0; }
+.screen { position: absolute; top: 0; left: 0; right: 0; bottom: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-top: 6px; }
 .screen > .wrap, .page-body { max-width: 720px; margin: 0 auto; }
-#screen-map { top: 0; overflow: hidden; display: flex; flex-direction: column; padding-top: 6px; } /* 地図のバナーは画面の上ではなく、検索欄とジャンルの段の下（.mapwrap の上） */
+#screen-map { overflow: hidden; display: flex; flex-direction: column; padding-top: 6px; }
 
 /* ---------- 下のタブ ---------- */
 .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; height: calc(var(--tab-h) + var(--sab)); padding-bottom: var(--sab); display: grid; grid-template-columns: repeat(5, 1fr); background: var(--surface); border-top: 1px solid var(--line); }
@@ -142,7 +148,7 @@ main { position: fixed; top: calc(var(--header-h) + var(--sat)); bottom: calc(va
 .suggest .kind { font-size: 14px; color: var(--ink-sub); white-space: nowrap; }
 .suggest .sug-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .suggest .sug-sub { font-size: 14px; color: var(--ink-sub); white-space: nowrap; }
-.mapwrap { flex: 1; position: relative; min-height: 0; margin-top: var(--ad-map, 0px); } /* 地図のバナー（検索欄とジャンルの段の下）の分だけ、地図を下げる */
+.mapwrap { flex: 1; position: relative; min-height: 0; }
 .map { position: absolute; inset: 0; background: #E9E5DC; }
 @media (prefers-color-scheme: dark) { .map { background: #2a2622; } }
 .maplibregl-ctrl-attrib { display: none !important; } /* 出典は .map-credit で表示 */
@@ -248,7 +254,7 @@ main { position: fixed; top: calc(var(--header-h) + var(--sat)); bottom: calc(va
 .cal-day img { width: 100%; height: 100%; object-fit: cover; }
 .cal-day .n { position: absolute; right: 3px; bottom: 2px; background: var(--accent); color: #fff; border-radius: 9px; min-width: 18px; padding: 0 4px; font-weight: 700; z-index: 1; }
 .cal-day .bowl { display: grid; place-items: center; width: 100%; height: 100%; color: var(--accent-text); }
-.fab { position: fixed; right: 16px; bottom: calc(var(--tab-h) + var(--sab) + var(--ad-bottom, 0px) + 16px); z-index: 15; min-height: 56px; padding: 0 22px; border-radius: 28px; border: 0; cursor: pointer; background: var(--brand); color: #fff; font-size: 17px; font-weight: 700; box-shadow: var(--shadow-2); display: inline-flex; align-items: center; gap: 6px; }
+.fab { position: fixed; right: 16px; bottom: calc(var(--tab-h) + var(--sab) + 16px); z-index: 15; min-height: 56px; padding: 0 22px; border-radius: 28px; border: 0; cursor: pointer; background: var(--brand); color: #fff; font-size: 17px; font-weight: 700; box-shadow: var(--shadow-2); display: inline-flex; align-items: center; gap: 6px; }
 #screen-records .wrap { padding-bottom: 96px; }
 
 /* ---------- 図鑑 ---------- */
@@ -298,9 +304,9 @@ main { position: fixed; top: calc(var(--header-h) + var(--sat)); bottom: calc(va
 
 /* ---------- 重ねるページ ---------- */
 .page { position: fixed; inset: 0; z-index: 40; background: var(--bg); }
-.page-scroll { position: absolute; left: 0; right: 0; bottom: 0; top: calc(var(--header-h) + var(--sat)); overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 6px 0 calc(24px + var(--sab)); }
+.page-scroll { position: absolute; left: 0; right: 0; bottom: 0; top: calc(var(--header-h) + var(--sat) + var(--ad-here)); overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 6px 0 calc(24px + var(--sab)); }
 .page.has-savebar .page-scroll { padding-bottom: calc(96px + var(--sab)); }
-.page-frame { position: absolute; left: 0; right: 0; bottom: 0; top: calc(var(--header-h) + var(--sat)); width: 100%; height: calc(100% - var(--header-h) - var(--sat)); border: 0; background: var(--bg); }
+.page-frame { position: absolute; left: 0; right: 0; bottom: 0; top: calc(var(--header-h) + var(--sat) + var(--ad-here)); width: 100%; height: calc(100% - var(--header-h) - var(--sat) - var(--ad-here)); border: 0; background: var(--bg); }
 .page-body { padding: 16px; }
 .page-bar .bar-action { margin-left: auto; color: #fff; }
 .savebar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; background: var(--surface); border-top: 1px solid var(--line); padding: 10px 16px calc(10px + var(--sab)); }
@@ -387,12 +393,12 @@ textarea.input { min-height: 112px; resize: vertical; }
 .bsheet-head h2 { flex: 1; font-size: 20px; font-weight: 800; }
 .bsheet .btn-row { margin-top: 16px; position: sticky; bottom: 0; background: var(--surface); padding-top: 8px; }
 .sheet-label { font-size: 15px; font-weight: 700; margin: 16px 0 8px; }
-#toast { position: fixed; left: 16px; right: 16px; bottom: calc(var(--tab-h) + var(--sab) + var(--ad-bottom, 0px) + 12px); z-index: 80; max-width: 688px; margin: 0 auto; min-height: 48px; padding: 8px 12px 8px 14px; border-radius: var(--r-m); background: #2A211C; color: #fff; display: flex; align-items: center; gap: 10px; opacity: 0; pointer-events: none; transform: translateY(12px); transition: opacity .2s, transform .2s; font-size: 15px; }
+#toast { position: fixed; left: 16px; right: 16px; bottom: calc(var(--tab-h) + var(--sab) + 12px); z-index: 80; max-width: 688px; margin: 0 auto; min-height: 48px; padding: 8px 12px 8px 14px; border-radius: var(--r-m); background: #2A211C; color: #fff; display: flex; align-items: center; gap: 10px; opacity: 0; pointer-events: none; transform: translateY(12px); transition: opacity .2s, transform .2s; font-size: 15px; }
 #toast.show { opacity: 1; transform: translateY(0); pointer-events: auto; }
 #toast svg.i { color: #7BC79A; width: 20px; height: 20px; }
 #toast .toast-text { flex: 1; }
 #toast .toast-action { border: 0; background: transparent; color: #FFD9A0; font-weight: 700; min-height: 44px; min-width: 44px; cursor: pointer; font-size: 15px; }
-body.has-fab #toast { bottom: calc(var(--tab-h) + var(--sab) + var(--ad-bottom, 0px) + 84px); }
+body.has-fab #toast { bottom: calc(var(--tab-h) + var(--sab) + 84px); }
 /* 2行以上になる補足の文章は 15px（14px は1行の補足だけ） */
 .storage-card .sub, .row .v .sub, .dialog .sub, .layer-body .sub, .page-body p.sub { font-size: 15px; line-height: 1.5; }
 /* 都道府県の制覇：地方ごとに並べる（13列のタイル地図は 375px の幅に入らないため） */
@@ -436,7 +442,7 @@ html.map-dark .map-credit { background: rgba(26, 20, 18, .85); color: #D8CFC8; }
 .field-error { margin-top: 6px; color: var(--brand-text); font-size: 15px; font-weight: 700; }
 .input.invalid { border-color: var(--brand-text); }
 /* ---------- 1.0.6：リワード広告のごほうび ---------- */
-/* バナーの近くの「広告を24時間消す」：バナーが出ているときだけ（native.js が html に banner-on を付ける） */
+/* 「広告を24時間消す」（リスト・記録一覧・図鑑の上の端。バナーとの間には、すき間 12＋上の帯）：バナーが出ているときだけ（native.js が html に banner-on を付ける） */
 .adfree-row { display: none; }
 html.ad-reserved .adfree-row { visibility: hidden; } /* 場所は取ったまま、バナーが出ている間だけ見せる */
 html.banner-on .adfree-row { visibility: visible; }
@@ -559,13 +565,8 @@ html.frame-sumi .rec-photo { outline: 5px solid #2A2523; outline-offset: -5px; }
 .badge-fold summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--brand-text); font-weight: 700; }
 .badge-fold .badge-grid { margin-top: 4px; }
 /* お知らせを上の帯の下に出すとき（図鑑のきせかえの受け取り。番付のカードの上） */
-#toast.at-top { top: calc(var(--header-h) + var(--sat) + var(--ad-top) + 12px); bottom: auto; transform: translateY(-12px); }
+#toast.at-top { top: calc(var(--header-h) + var(--sat) + var(--ad-here) + 12px); bottom: auto; transform: translateY(-12px); }
 #toast.at-top.show { transform: translateY(0); }
-/* バナーの場所をあけるのは、バナーを出す画面（リスト・記録一覧・図鑑・店の詳細）だけ（--ad-top。地図は --ad-map）。
-   ほかの画面（おみくじ・記録の入力・店選び・記録の詳細・設定など）は、あけない（画面ごとに中身の位置は一定） */
-#screen-omikuji { top: 0; bottom: 0; }
-.page[data-page="shop"] .page-scroll { bottom: calc(var(--sab) + var(--ad-bottom, 0px)); } /* 店の詳細：バナーは画面のいちばん下（ナビゲーションバーの上） */
-/* 1.0.13（オーナーの指示）：バナーは下のタブのすぐ上に、すき間なし。バナーを出す画面は、下側にバナーの高さをあける（--ad-bottom） */
-.screen { bottom: var(--ad-bottom, 0px); }
-#screen-omikuji { bottom: 0; }
-.tabs::before { content: ""; position: absolute; left: 0; right: 0; top: -2px; height: 2px; background: var(--line); } /* 下のバナーとの間に1px 未満のすき間ができても、タブの線でふさぐ（inset の端数。QA 16回目） */
+/* 1.0.17（オーナーの指示）：バナーの場所をあけるのは、バナーを出す画面（地図・リスト・記録一覧・図鑑・おみくじ＝タブの画面と、店の詳細）だけ。
+   ほかのページ（記録の入力・店選び・記録の詳細・設定・プライバシーポリシーなど）は、あけない（画面ごとに中身の位置は一定） */
+.page:not([data-page="shop"]) { --ad-here: 0px; }

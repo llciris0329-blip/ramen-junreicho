@@ -26,7 +26,7 @@ let sheetShopId = null;
 const $ = sel => document.querySelector(sel);
 const ls = { get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* 保存できない */ } } };
 
-// ---------- 広告：いまの画面に合わせてバナー（下のタブのすぐ上）を出す／隠す ----------
+// ---------- 広告：いまの画面に合わせてバナー（画面のいちばん上・上の帯の上）を出す／隠す ----------
 function topScreen() { return pages.topPageType() || currentTab; }
 let adFreeView = false; // いまの画面で「広告なし」として扱うか（タブを替えたとき・起動時に決め直す）
 // 指の操作：最後に触った時刻と、いま触れているか（バナーを出し直してよいかの判断に使う）
@@ -43,18 +43,15 @@ export function bannerShowWait(now = Date.now()) {
 function updateBanner() {
   if (!native) return;
   const screen = topScreen();
-  // 地図：バナーは検索欄とジャンルの段の下に、すき間をあけて置き、場所は常にあけておく（地図を動かさない）。
-  // 店カードは地図の下、検索の候補はバナーの下から出すので重ならず、バナーはそのまま。ダイアログ・シートの間だけ隠す（場所はあけたまま）
+  // 1.0.17（オーナーの指示）：バナーはバナーを出す全画面（地図・リスト・記録一覧・図鑑・おみくじ・店の詳細）で、画面のいちばん上
+  // （ステータスバーのすぐ下）。上の帯との間に 12px の押せないすき間。場所は常にあけておき、中身を動かさない。
+  // 店カード・検索の候補・お知らせはバナーに重ならない所に出るので、バナーはそのまま。ダイアログ・シートの間だけ隠す（場所はあけたまま）
   // 24時間広告なしが切れても、その場ではバナーを出さない（次にタブを替えたとき・次の起動から。QA 13回目 低-1）
   if (adFreeNow()) adFreeView = true;
   const adFree = adFreeView;
-  // バナーは下のタブのすぐ上（offset＝タブの高さ）。タブを覆う店の詳細のページでは、画面のいちばん下（offset 0）
-  // 1.0.15：タブ（タブの無いページはナビゲーションバー）との間に 12px の押せないすき間
-  const offset = (pages.topPageType() ? 0 : tabBarHeight()) + native.BOTTOM_GAP;
   const eligible = bannerWanted({ screen, native: true, adFree });
-  native.setBannerWanted(bannerWanted({ screen, dialogOpen: dialogOpen(), native: true, adFree }), { offset, eligible });
+  native.setBannerWanted(bannerWanted({ screen, dialogOpen: dialogOpen(), native: true, adFree }), { eligible });
 }
-function tabBarHeight() { return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tab-h')) || 68; }
 setDialogListener(updateBanner);
 
 // ---------- 現在地 ----------
@@ -297,9 +294,6 @@ async function updateSuggest() {
     ? items.map((it, i) => `<li><button type="button" data-suggest="${i}"><span class="kind">${esc(it.kind)}</span><span class="sug-name">${esc(it.name)}</span><span class="sug-sub">${esc(it.sub)}</span></button></li>`).join('')
     : `<li class="empty"><h3>「${esc(q)}」は見つかりませんでした</h3><p>店名の一部や、駅名・地名でも探せます</p><button type="button" class="btn btn-outline" data-action="add-shop">自分で店を追加する</button></li>`;
   box._items = items;
-  // 地図のバナーの場所をあけているときは、候補をバナーの下（地図の上の端）から出す（バナーに重ねない）
-  const adMap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ad-map')) || 0;
-  box.style.top = adMap ? `${Math.round($('.mapwrap').getBoundingClientRect().top - $('#screen-map .search-row').getBoundingClientRect().top)}px` : '';
   box.hidden = false;
 }
 function pickSuggest(i) {

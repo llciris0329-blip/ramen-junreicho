@@ -169,12 +169,13 @@ await test('集計とバッジ', () => {
 });
 
 // ---------- 広告の出す／出さない ----------
-await test('上部バナー：出す画面・出さない画面', () => {
-  for (const screen of ['map', 'list', 'records', 'zukan', 'shop']) assert.equal(bannerWanted({ screen }), true, screen);
+await test('バナー：出す画面・出さない画面', () => {
+  // 1.0.17（オーナーの指示）：おみくじの画面にも出す
+  for (const screen of ['map', 'list', 'records', 'zukan', 'omikuji', 'shop']) assert.equal(bannerWanted({ screen }), true, screen);
   // 1.0.9：地図にもバナー。ただし店カード・検索の候補が出ている間は隠す（地図の操作部品に重ねない）
   assert.equal(bannerWanted({ screen: 'map', dialogOpen: true }), false, '絞り込みシートなどの間は隠す（場所はあけたまま）');
   assert.equal(bannerWanted({ screen: 'map', adFree: true }), false, '24時間広告なしの間は出さない');
-  for (const screen of ['omikuji', 'record-edit', 'shop-pick', 'shop-add', 'settings', 'consent', null]) assert.equal(bannerWanted({ screen }), false, String(screen));
+  for (const screen of ['record-edit', 'shop-pick', 'shop-add', 'settings', 'consent', null]) assert.equal(bannerWanted({ screen }), false, String(screen));
   assert.equal(bannerWanted({ screen: 'list', dialogOpen: true }), false, 'ダイアログ中は隠す');
   assert.equal(bannerWanted({ screen: 'list', native: false }), false, 'Web 版では出さない');
 });
@@ -214,7 +215,7 @@ await test('pages/record.js：全画面広告は表示の直前に画面を確�
   assert.match(t, /showInterstitial\(canShow,/);
   assert.match(t, /showInterstitial\(canShow, \(\) => saveAdState\(markInterstitialShown/, '出すと決めた時点で回数を0に戻して保存する');
   const n0 = fs.readFileSync(path.join(ROOT, 'src/js/native.js'), 'utf8');
-  assert.ok(n0.indexOf('onShowing();') < n0.indexOf('return AdMob.showInterstitial()') && n0.indexOf('onShowing();') > 0, '表示を頼む前に onShowing を呼ぶ');
+  assert.ok(n0.indexOf('onShowing();') < n0.indexOf('AdMob.showInterstitial()') && n0.indexOf('onShowing();') > 0, '表示を頼む前に onShowing を呼ぶ');
   const n = fs.readFileSync(path.join(ROOT, 'src/js/native.js'), 'utf8');
   assert.ok((n.match(/if \(!canShow\(\)\)/g) || []).length >= 2, '最初と表示の直前で確かめる');
   // 1.0.4：先に読み込めていなければ待たずに出さない（保存のあと長く待たせない）
@@ -567,20 +568,65 @@ await test('1.0.8：ダイアログを開いたらお知らせを消す・リワ
   assert.match(n, /export const showRewarded = \(\) => withFullScreenLock\('busy'/, '全画面広告とリワードは共通の鍵');
   assert.match(read('src/js/screens/omikuji.js'), /if \(r !== 'rewarded' && r !== 'unavailable'\) return;/, 'ほかの広告の途中なら、無料の引き直しも使わない');
 });
-await test('1.0.14（QA 16回目）：店の詳細の押しても閉じない範囲・位置を変えるときは隠してから・タブ側ですき間を吸収・「上のバナー」の文言', () => {
+await test('1.0.14（QA 16回目）→ 1.0.17：位置を変えるときは隠してから・バナーの位置の文言', () => {
   const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
   const n = read('src/js/native.js');
-  assert.match(n, /const base = window\.innerHeight - navBarHeight\(\) - ads\.offset;/, '画面の下の端（ナビゲーションバーの上）基準');
-  assert.match(n, /if \(ads\.created && ads\.margin !== margin\) \{\n\s*if \(ads\.shown\) \{ await AdMob\.hideBanner\(\); ads\.shown = false; \}/, '位置を変える前に隠す');
-  assert.match(read('src/css/style.css'), /\.tabs::before \{[^}]*top: -2px;/, 'タブ側で端数のすき間を吸収');
-  for (const f of ['src/js/reward-ui.js', 'src/js/ads-policy.js', 'src/js/ui.js', 'src/js/app.js', 'src/js/native.js']) assert.ok(!/上部バナー|上のバナー/.test(read(f)), f);
+  assert.match(n, /if \(ads\.created && ads\.placed !== key\) \{\n\s*if \(ads\.shown\) \{ await AdMob\.hideBanner\(\); ads\.shown = false; \}/, '位置を変える前に隠す');
+  // 1.0.17：バナーは画面の上。「下のバナー」「タブのすぐ上」の言葉を残さない
+  for (const f of ['src/js/reward-ui.js', 'src/js/ads-policy.js', 'src/js/ui.js', 'src/js/app.js', 'src/js/native.js', 'src/index.html', 'src/css/style.css']) assert.ok(!/下のバナー|下部バナー|タブのすぐ上/.test(read(f)), f);
+  assert.match(read('src/js/reward-ui.js'), /画面の上のバナー/);
+});
+await test('1.0.17（オーナーの指示）：全画面でバナーは最上部（ステータスバーのすぐ下・上の帯の上）・すき間 12・おみくじにも', () => {
+  const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  const n = read('src/js/native.js'), app = read('src/js/app.js'), css = read('src/css/style.css');
+  assert.match(n, /const BANNER_POS = \{ position: 'TOP_CENTER', margin: 0 \};/, 'TOP_CENTER・margin 0');
+  assert.ok(!/BOTTOM_CENTER/.test(n), '下には置かない');
+  assert.equal((n.match(/position: BANNER_POS\.position, margin: BANNER_POS\.margin/g) || []).length, 2);
+  assert.match(n, /export const AD_GAP = 12;/);
+  assert.match(n, /setProperty\('--ad-head', `\$\{ads\.reserveOn \? h \+ AD_GAP : 0\}px`\)/, '上の帯の上に「バナー＋すき間 12」をあける');
+  assert.match(n, /setProperty\('--ad-h', `\$\{ads\.reserveOn \? h : 0\}px`\)/);
+  assert.ok(!/--ad-bottom|--ad-top|--ad-map/.test(n + app + css), '下・地図の中のバナーの場所は使わない');
+  // CSS：上から ステータスバー → バナーの場所（--ad-here）→ 上の帯 → 中身。下のタブは普通の位置
+  assert.match(css, /--ad-here: var\(--ad-head\);/);
+  assert.match(css, /\.appbar, \.page-bar \{\n\s*position: fixed; top: 0; left: 0; right: 0; z-index: 20;\n\s*height: calc\(var\(--header-h\) \+ var\(--sat\) \+ var\(--ad-here\)\); padding: calc\(var\(--sat\) \+ var\(--ad-here\)\) 4px 0 16px;/);
+  assert.match(css, /\.appbar::before, \.page-bar::before \{[^}]*top: var\(--sat\); height: var\(--ad-here\);[^}]*pointer-events: none;/, 'バナーの場所は押しても何も起きない');
+  assert.match(css, /main \{ position: fixed; top: calc\(var\(--header-h\) \+ var\(--sat\) \+ var\(--ad-here\)\); bottom: calc\(var\(--tab-h\) \+ var\(--sab\)\);/);
+  assert.match(css, /\.page-scroll \{ position: absolute; left: 0; right: 0; bottom: 0; top: calc\(var\(--header-h\) \+ var\(--sat\) \+ var\(--ad-here\)\);/);
+  assert.match(css, /\.page:not\(\[data-page="shop"\]\) \{ --ad-here: 0px; \}/, 'バナーを出さないページはあけない（店の詳細だけあける）');
+  assert.match(css, /\.fab \{[^}]*bottom: calc\(var\(--tab-h\) \+ var\(--sab\) \+ 16px\);/);
+  assert.match(css, /#toast \{[^}]*bottom: calc\(var\(--tab-h\) \+ var\(--sab\) \+ 12px\);/);
+  assert.match(css, /#toast\.at-top \{ top: calc\(var\(--header-h\) \+ var\(--sat\) \+ var\(--ad-here\) \+ 12px\);/, '上に出すお知らせは上の帯の下（バナーに重ねない）');
+  // 押しても閉じない範囲：ステータスバーの下の端（--sat）からバナーの高さ。上下に 16px
+  assert.match(n, /const top = statusBarHeight\(\) \+ BANNER_POS\.margin;\n\s*return \{ top: top - GAP, bottom: top \+ ads\.height \+ GAP \};/);
+  assert.match(n, /height:var\(--sat\)/, 'ステータスバーの高さは CSS の --sat で測る（プラグインが足す値と同じ元）');
+  // 全画面の広告の間はバナーを隠し、閉じてから1秒は出さない
+  assert.match(n, /const want = ads\.want && !ads\.fullScreen;/);
+  assert.match(n, /const wait = Math\.max\(showGate\(\), ads\.fullScreenEndAt \+ 1000 - Date\.now\(\)\);/);
+  assert.match(n, /\.then\(\(\) => fullScreenCoverStart\(\)\)\n\s*\.then\(\(\) => AdMob\.showRewardVideoAd\(\)\)/, 'リワード広告の前に隠す');
+  assert.match(n, /fullScreenCoverStart\(\)\.then\(\(\) => AdMob\.showInterstitial\(\)\)/, '全画面広告の前に隠す');
+  assert.equal((n.match(/finished = true; fullScreenCoverEnd\(\);/g) || []).length, 2, '閉じたら戻す');
+  // 前提の確かめ（spec 23章）：AdMob は TOP のとき margin に「枠に届いた systemBars|displayCutout の top」を足す。
+  // その値は Capacitor の SystemBars が子に渡す newInsets の top で、CSS の --safe-area-inset-top も同じ newInsets から作る
+  const ad = read('node_modules/@capacitor-community/admob/android/src/main/java/com/getcapacitor/community/admob/banner/BannerExecutor.java');
+  assert.match(ad, /Insets safeArea = compat\.getInsets\(WindowInsetsCompat\.Type\.systemBars\(\) \| WindowInsetsCompat\.Type\.displayCutout\(\)\);/, 'AdMob が読む inset の種類が変わったら、確かめ直す');
+  assert.match(ad, /mAdViewLayoutParams\.setMargins\(margins\[0\], margins\[1\] \+ safeArea\.top, margins\[2\], margins\[3\]\);/, 'AdMob が上に足す高さの作りが変わったら、確かめ直す');
+  assert.match(ad, /case "TOP_CENTER":\n\s*mAdViewLayoutParams\.gravity = Gravity\.TOP;/);
+  const sb = read('node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/plugin/SystemBars.java');
+  assert.equal((sb.match(/injectSafeAreaCSS\(newInsets\);\s*return newInsets;/g) || []).length, 2, 'SystemBars の作りが変わったら、バナーの位置の前提を確かめ直す');
+  assert.match(sb, /Insets\.of\(\n\s*systemBarsInsets\.left,\n\s*systemBarsInsets\.top,/, '新しい WebView：子にも CSS にも、そのままの top を渡す');
+  assert.match(sb, /v\.setPadding\(\n\s*systemBarsInsets\.left,\n\s*systemBarsInsets\.top,/, '古い WebView：decor に上の余白を付け、子・CSS は 0');
+  assert.match(sb, /document\.documentElement\.style\.setProperty\("--safe-area-inset-top", "%dpx"\);/);
+  assert.match(css, /--sat: var\(--safe-area-inset-top, env\(safe-area-inset-top, 0px\)\);/);
+  // 「広告を24時間消す」は上の帯の下（リスト・記録一覧・図鑑の上の端）。バナーとの間に、すき間 12＋上の帯
+  const html = read('src/index.html');
+  assert.equal((html.match(/class="adfree-row"/g) || []).length, 3);
 });
 await test('1.0.11（QA 13回目）：バナーを出し直すのは指の操作から1秒後・幕のバナーの場所は押しても閉じない・広告なしが切れてもその場で出さない', () => {
   const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
   const n = read('src/js/native.js'), app = read('src/js/app.js'), ui = read('src/js/ui.js');
-  assert.match(n, /if \(ads\.want && !ads\.shown\) \{\n\s*const wait = showGate\(\);/, '出す前に必ず共通の決まりを通す');
+  assert.match(n, /if \(want && !ads\.shown\) \{\n\s*const wait = Math\.max\(showGate\(\), /, '出す前に必ず共通の決まりを通す');
   assert.equal((n.match(/AdMob\.resumeBanner\(\)|AdMob\.showBanner\(/g) || []).length, 3, 'バナーを出す呼び出しは syncBanner の中だけ');
-  assert.ok(n.indexOf('const wait = showGate()') < n.indexOf('await AdMob.resumeBanner()'), '決まりを通してから出す');
+  assert.ok(n.indexOf('const wait = Math.max(showGate()') < n.indexOf('await AdMob.resumeBanner()'), '決まりを通してから出す');
   assert.match(app, /const BANNER_SHOW_DELAY_MS = 1000;/);
   assert.match(app, /if \(touch\.down\) return 250;/, '指が触れている間は出さない');
   assert.match(ui, /if \(e\.target === back && backdropGuard\(e\.clientY\)\) return;/, 'バナーの場所の幕は押しても何も起きない');
@@ -590,29 +636,10 @@ await test('1.0.11（QA 13回目）：バナーを出し直すのは指の操作
 await test('1.0.10（QA 12回目）：地図のバナーの場所はあけたまま・きせかえの残りは合計を超えない・都道府県のタイルの文字', () => {
   const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
   const n = read('src/js/native.js');
-  // 1.0.12：バナーを出す画面すべてで、場所は常にあけたまま（隠している・待っている・読み込む前も）
-  // 1.0.13：バナーは下のタブのすぐ上（すき間なし）。場所は中身の下側にあける
-  assert.match(n, /setProperty\('--ad-bottom', `\$\{ads\.reserveOn \? h \+ BOTTOM_GAP \* 2 : 0\}px`\)/, '1.0.15：上下に押せないすき間');
-  assert.match(n, /export const BOTTOM_GAP = 12;/);
-  assert.match(n, /const margin = await pluginMargin\(\);/, 'プラグインが足す高さを差し引いた margin');
-  // 1.0.16（QA 18回目 高-1）：InsetsPlugin の補正はやめ、offset をそのまま渡す（CSS とプラグインの inset は同じ値から作られる）
-  assert.match(n, /async function pluginMargin\(\) \{\n\s*return Math\.max\(0, Math\.ceil\(ads\.offset\)\);\n\}/);
-  assert.ok(!/reg\('Insets'\)/.test(n) && !fs.existsSync(path.join(ROOT, 'android/app/src/main/java/io/github/fullmoonsatoshisudo/ramenjunreicho/InsetsPlugin.java')));
-  assert.ok(!/InsetsPlugin/.test(read('android/app/src/main/java/io/github/fullmoonsatoshisudo/ramenjunreicho/MainActivity.java')));
-  // 前提の確かめ：Capacitor の SystemBars は、CSS に入れる inset と子（AdMob のバナーの枠）に渡す inset を同じ newInsets から作る
-  const sb = read('node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/plugin/SystemBars.java');
-  assert.equal((sb.match(/injectSafeAreaCSS\(newInsets\);\s*return newInsets;/g) || []).length, 2, 'SystemBars の作りが変わったら、バナーの位置の前提を確かめ直す');
-  const ad = read('node_modules/@capacitor-community/admob/android/src/main/java/com/getcapacitor/community/admob/banner/BannerExecutor.java');
-  assert.match(ad, /int bottomInset = keyboardVisible && systemBarsHandlesInsets \? 0 : safeArea\.bottom;/, 'AdMob のプラグインが足す高さの作りが変わったら、確かめ直す');
-  assert.ok(!/TOP_CENTER/.test(n) && (n.match(/position: 'BOTTOM_CENTER'/g) || []).length === 2, 'バナーは下に付ける');
+  // 1.0.12：バナーを出す画面すべてで、場所は常にあけたまま（隠している・待っている・読み込む前も）。1.0.17 からは画面の上（上の 1.0.17 のテスト）
+  assert.ok(!/reg\('Insets'\)/.test(n) && !fs.existsSync(path.join(ROOT, 'android/app/src/main/java/io/github/fullmoonsatoshisudo/ramenjunreicho/InsetsPlugin.java')), '1.0.16 で消した補正は戻さない');
   assert.match(read('src/js/app.js'), /native\.setBannerReserve\(!adFreeView && !native\.adsUnavailable\(\)\)/, 'あけるかはタブを替えたとき・起動時にだけ決める');
   assert.equal((read('src/js/app.js').match(/setBannerReserve\(/g) || []).length, 1, 'ほかの所では決め直さない');
-  const css0 = read('src/css/style.css');
-  assert.match(css0, /\.page-scroll \{ position: absolute; left: 0; right: 0; bottom: 0; top: calc\(var\(--header-h\) \+ var\(--sat\)\);/, 'バナーを出さないページはあけない');
-  assert.match(css0, /\.page\[data-page="shop"\] \.page-scroll \{ bottom: calc\(var\(--sab\) \+ var\(--ad-bottom, 0px\)\); \}/, '店の詳細だけ（下に）あける');
-  assert.match(css0, /\.screen \{ bottom: var\(--ad-bottom, 0px\); \}/, 'タブの画面は下にあける');
-  assert.match(css0, /#screen-omikuji \{ bottom: 0; \}/, 'おみくじはあけない');
-  for (const sel of ['\\.fab', '#toast']) assert.match(css0, new RegExp(`${sel} \\{[^}]*var\\(--ad-bottom, 0px\\)`), `${sel} はバナーの上`);
   assert.ok(!/MutationObserver\(updateBanner\)/.test(read('src/js/app.js')), '店カード・候補の出し入れでバナーを出し入れしない');
   assert.equal(bannerWanted({ screen: 'map' }), true, '店カードがあっても地図のバナーは出したまま（重ならない配置）');
   // きせかえの残り：端末の日付を戻しても、もらった分の合計を超えない
@@ -649,7 +676,7 @@ await test('1.0.9：バッジの上限（杯数は65,700杯まで・店は10,000
   assert.equal(RANKS[RANKS.length - 1].name, '横綱');
   assert.equal(rankFor(RANKS[RANKS.length - 1].min).rank.name, '横綱', '横綱の条件は変えない');
 });
-await test('1.0.9：おみくじは下のタブの5つ目・自作のくじ箱のアイコン・バナー広告は出さない', () => {
+await test('1.0.9：おみくじは下のタブの5つ目・自作のくじ箱のアイコン（1.0.17 からバナーも出す）', () => {
   const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
   const html = read('src/index.html');
   const tabs = [...html.matchAll(/<button type="button" data-tab="(\w+)"/g)].map(m => m[1]);
@@ -657,7 +684,7 @@ await test('1.0.9：おみくじは下のタブの5つ目・自作のくじ箱�
   assert.ok(!/omikuji-btn|fab-omikuji/.test(html + read('src/css/style.css')), '地図の上の丸いボタンはやめた');
   assert.match(read('src/assets/icons.svg'), /<symbol id="omikuji" viewBox="0 0 24 24">/);
   assert.match(read('src/css/style.css'), /grid-template-columns: repeat\(5, 1fr\)/);
-  assert.equal(bannerWanted({ screen: 'omikuji' }), false, 'おみくじの画面にはバナーを出さない');
+  assert.equal(bannerWanted({ screen: 'omikuji' }), true, '1.0.17（オーナーの指示）：おみくじの画面にもバナー');
   assert.match(read('docs/design.md'), /おみくじ/, '広告のまとめの表に書く');
 });
 await test('お知らせ（トースト）は押せる部品に重ねない', () => {
