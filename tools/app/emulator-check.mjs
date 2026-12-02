@@ -289,7 +289,7 @@ try {
     shot('camera-restored');
     await sleep(3000);
     const media = adb('shell', 'content', 'query', '--uri', 'content://media/external/images/media', '--projection', 'relative_path:_display_name');
-    check('撮った写真がアルバム（Pictures/らーめん巡礼帖）にも保存される', /Pictures\/らーめん巡礼帖/.test(media), (media.match(/[^\n]*らーめん巡礼帖[^\n]*/) || ['見つからない'])[0].trim());
+    check('撮った写真がアルバム（Pictures/ラーコレ）にも保存される', /Pictures\/ラーコレ/.test(media), (media.match(/[^\n]*ラーコレ[^\n]*/) || ['見つからない'])[0].trim());
     // 入力をやめる（下書きを消す）
     await js("document.querySelector('.page[data-page=\"record-edit\"] [data-page-back]').click(); true");
     await sleep(1000);

@@ -40,9 +40,9 @@ export function onRestoredPhoto(handler) {
     if (r && r.pluginId === 'Camera' && r.methodName === 'getPhoto' && r.success && r.data && r.data.webPath) handler({ webPath: r.data.webPath, path: r.data.path });
   });
 }
-// 撮った写真をスマホのアルバム（Pictures/らーめん巡礼帖）にも保存する。Android 10 以上は権限なし、9 以下はストレージの書き込み権限
+// 撮った写真をスマホのアルバム（Pictures/ラーコレ）にも保存する。Android 10 以上は権限なし、9 以下はストレージの書き込み権限
 export async function saveToAlbum(path) {
-  try { return await Album.saveImage({ path, album: 'らーめん巡礼帖' }); }
+  try { return await Album.saveImage({ path, album: 'ラーコレ' }); }
   catch (e) { console.warn('アルバムに保存できませんでした：', e && e.message); return { saved: false }; }
 }
 

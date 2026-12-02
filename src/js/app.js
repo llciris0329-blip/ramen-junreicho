@@ -1,4 +1,4 @@
-// らーめん巡礼帖：起動・タブ（地図／リスト／わたしのラーメン帳／図鑑）・絞り込み（docs/design-v2.md）
+// ラーコレ（旧名：らーめん巡礼帖）：起動・タブ（地図／リスト／わたしのラーメン帳／図鑑）・絞り込み（docs/design-v2.md）
 import { GENRES, genreLabel } from './genres.js';
 import { prefFullName } from './prefectures.js';
 import { TOKYO_STATION, formatDistance, distanceKm } from './geo.js';
@@ -91,7 +91,7 @@ async function askLocationOnce() {
 }
 
 // ---------- タブ ----------
-const TITLES = { map: 'らーめん巡礼帖', list: '近くのお店', records: 'わたしのラーメン帳', zukan: '制覇図鑑', omikuji: 'ラーメンおみくじ' };
+const TITLES = { map: 'ラーコレ', list: '近くのお店', records: 'わたしのラーメン帳', zukan: '制覇図鑑', omikuji: 'ラーメンおみくじ' };
 export function showTab(tab) {
   currentTab = tab;
   adFreeView = adFreeNow();

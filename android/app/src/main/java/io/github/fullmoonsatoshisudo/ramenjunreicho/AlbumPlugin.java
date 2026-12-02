@@ -25,7 +25,7 @@ import java.util.Date;
 import java.util.Locale;
 
 /**
- * 撮った写真をスマホのアルバム（Pictures/らーめん巡礼帖）にも保存する、このアプリだけの小さなプラグイン。
+ * 撮った写真をスマホのアルバム（Pictures/ラーコレ。1.0.17 までは Pictures/らーめん巡礼帖）にも保存する、このアプリだけの小さなプラグイン。
  * ・Android 10 以上：MediaStore に入れる（権限は要らない）
  * ・Android 9 以下：ストレージの書き込み権限（AndroidManifest で maxSdkVersion=28）を確認してから、Pictures/らーめん巡礼帖 に書く
  * JS からは window.Capacitor の registerPlugin('Album').saveImage({ path, album }) で呼ぶ（src/js/native.js）。
@@ -65,7 +65,7 @@ public class AlbumPlugin extends Plugin {
         new Thread(() -> {
             JSObject ret = new JSObject();
             try {
-                String album = call.getString("album", "らーめん巡礼帖");
+                String album = call.getString("album", "ラーコレ");
                 String name = "ramen_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".jpg";
                 Uri source = Uri.parse(call.getString("path"));
                 if (source.getScheme() == null) source = Uri.fromFile(new File(call.getString("path")));

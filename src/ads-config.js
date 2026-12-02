@@ -16,7 +16,7 @@ export const TEST_ADS = {
   publisherId: 'pub-3940256099942544',
 };
 export const PRODUCTION_ADS = {
-  appId: 'ca-app-pub-3267026111299066~6252308800',        // アプリID「らーめん巡礼帖（Android）」。「~」を含む
+  appId: 'ca-app-pub-3267026111299066~6252308800',        // アプリID「らーめん巡礼帖（Android）」（AdMob の管理画面での名前。アプリ名は 1.0.18 から「ラーコレ」）。「~」を含む
   banner: 'ca-app-pub-3267026111299066/5454232457',       // バナー「巡礼帖_バナー_画面上部」
   interstitial: 'ca-app-pub-3267026111299066/6311038617', // 全画面「巡礼帖_全画面_記録保存後」
   rewarded: 'ca-app-pub-3267026111299066/8387159736',     // リワード（報酬設定 1 / Reward。中身はアプリ側で決める。docs/admob-ids.md）。空ならリリース版は作れない

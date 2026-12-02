@@ -1,4 +1,4 @@
-/* らーめん巡礼帖 v2（docs/design-v2.md）：基本色＝のれんの朱、アクセント＝スープの橙（星・行った印・進み具合・取ったバッジだけ）、灰色系 */
+/* ラーコレ（旧名：らーめん巡礼帖）v2（docs/design-v2.md）：基本色＝のれんの朱、アクセント＝スープの橙（星・行った印・進み具合・取ったバッジだけ）、灰色系 */
 :root {
   --brand: #A8322A;        /* 上の帯・主ボタン・選んだタブ・文字のリンク（白い文字とのコントラスト 6.7） */
   --brand-strong: #8E2A23; /* 選択中のチップ・トグル・押している間（同 8.4） */
@@ -37,6 +37,12 @@
     --bg: #1A1412; --surface: #241B18; --surface-2: #2E2420;
     --ink: #F3ECE6; --ink-sub: #C9BBB0; --line: #3D302B; --ok: #7BC79A;
   }
+}
+/* 1.0.18：見出し用の書体 Dela Gothic One（SIL OFL 1.1。assets/fonts/DelaGothicOne-OFL.txt）。アプリ名と画面の題・大きな見出しだけに使う。
+   本文はシステムの書体のまま。使う字だけに絞って同梱（tools/app/build-title-font.mjs）。読み込むまではシステムの書体で出す（swap） */
+@font-face {
+  font-family: "Dela Gothic One"; src: url("../assets/fonts/DelaGothicOne-title.woff2") format("woff2");
+  font-weight: 400; font-style: normal; font-display: swap;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
@@ -570,3 +576,11 @@ html.frame-sumi .rec-photo { outline: 5px solid #2A2523; outline-offset: -5px; }
 /* 1.0.17（オーナーの指示）：バナーの場所をあけるのは、バナーを出す画面（地図・リスト・記録一覧・図鑑・おみくじ＝タブの画面と、店の詳細）だけ。
    ほかのページ（記録の入力・店選び・記録の詳細・設定・プライバシーポリシーなど）は、あけない（画面ごとに中身の位置は一定） */
 .page:not([data-page="shop"]) { --ad-here: 0px; }
+
+/* ---------- 1.0.18：アプリ名を「ラーコレ」に・見出しの書体（docs/spec.md 24章）。ほかの指定より後に置いて太さを上書きする ---------- */
+/* 1.0.18：題と大きな見出しは Dela Gothic One。太さは書体そのもの（400）で、太字を重ねて作らない */
+.appbar-title, .page-title, .sec-head h2, .omikuji-card h2 {
+  font-family: "Dela Gothic One", system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  font-weight: 400; font-synthesis: none;
+}
+.appbar-title, .page-title { letter-spacing: .02em; }

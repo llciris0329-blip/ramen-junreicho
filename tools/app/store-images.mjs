@@ -183,14 +183,17 @@ for (const s of shots) {
 
 // ---------- フィーチャーグラフィック 1024×500 ----------
 const icon = fs.readFileSync(path.join(ROOT, 'src/assets/icon-512.png')).toString('base64');
+// 1.0.18：アプリ名は見出し用の書体（Dela Gothic One・同梱）で書く
+const titleFont = fs.readFileSync(path.join(ROOT, 'src/assets/fonts/DelaGothicOne-title.woff2')).toString('base64');
 const fg = await browser.newPage({ viewport: { width: 1024, height: 500 }, deviceScaleFactor: 1 });
 await fg.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>
+  @font-face { font-family: "Dela Gothic One"; src: url(data:font/woff2;base64,${titleFont}) format("woff2"); }
   body { margin: 0; width: 1024px; height: 500px; overflow: hidden; background: ${BRAND}; font-family: system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif; color: #fff; position: relative; }
   .noren { position: absolute; top: 0; left: 0; right: 0; height: 36px; display: flex; gap: 6px; padding: 0 24px; }
   .noren div { flex: 1; background: ${BRAND_DARK}; border: 3px solid ${ORANGE}; border-top: 0; border-radius: 0 0 10px 10px; }
   .wrap { position: absolute; inset: 36px 0 0 0; display: flex; align-items: center; gap: 44px; padding: 0 64px; }
   img { width: 220px; height: 220px; border-radius: 44px; border: 5px solid #FFFBF5; box-shadow: 0 10px 30px rgba(0,0,0,.35); flex: none; }
-  h1 { margin: 0; font-size: 72px; white-space: nowrap; font-weight: 900; letter-spacing: 4px; line-height: 1.1; }
+  h1 { margin: 0; font-family: "Dela Gothic One", sans-serif; font-size: 84px; white-space: nowrap; font-weight: 400; letter-spacing: 4px; line-height: 1.1; }
   p { margin: 20px 0 0; font-size: 34px; font-weight: 700; line-height: 1.45; color: ${PAPER}; }
   p b { color: #FFD9A0; }
   .chips { display: flex; gap: 10px; margin-top: 22px; flex-wrap: wrap; }
@@ -200,7 +203,7 @@ await fg.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>
   <div class="wrap">
     <img src="data:image/png;base64,${icon}" alt="">
     <div>
-      <h1>らーめん巡礼帖</h1>
+      <h1>ラーコレ</h1>
       <p>家系も味噌も鶏白湯も。<br><b>全国ラーメン制覇</b>を記録しよう</p>
       <div class="chips">
         <span style="background:#8B4513;color:#fff">家系</span><span style="background:#C98B2B">味噌</span><span style="background:#E8C35A">鶏白湯</span>
@@ -209,6 +212,7 @@ await fg.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>
     </div>
   </div>
 </body></html>`);
+await fg.evaluate(() => document.fonts.ready);
 await fg.waitForTimeout(300);
 await fg.screenshot({ path: path.join(OUT, 'feature-graphic.png') });
 console.log('store/feature-graphic.png（1024×500）');

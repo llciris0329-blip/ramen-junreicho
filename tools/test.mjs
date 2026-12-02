@@ -925,5 +925,39 @@ await test('デザイン v2：紺の色・絵文字が画面のコードに残�
   assert.ok(fs.existsSync(path.join(ROOT, 'src/assets/icons-LICENSE.txt')));
 });
 
+await test('1.0.18（オーナーの決定）：アプリ名は「ラーコレ」・見出しは Dela Gothic One（同梱・必要な字がそろっている）', async () => {
+  const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  // 利用者に見える所に旧名を残さない（旧名の併記「旧名：らーめん巡礼帖」と、前の写真の保存先の説明だけは残す）
+  const visible = ['src/index.html', 'src/privacy.html', 'src/js/app.js', 'src/js/native.js', 'src/js/backup.js', 'src/js/pages/settings.js', 'android/app/src/main/res/values/strings.xml', 'capacitor.config.json', 'tools/app/store-images.mjs'];
+  for (const f of visible) {
+    const t = read(f).replace(/旧名[：「]らーめん巡礼帖/g, '').replace(/Pictures\/らーめん巡礼帖/g, '');
+    assert.doesNotMatch(t, /らーめん巡礼帖|巡礼帖/, `${f} に旧名が残っている`);
+  }
+  assert.match(read('android/app/src/main/res/values/strings.xml'), /<string name="app_name">ラーコレ<\/string>/);
+  assert.match(read('src/index.html'), /<title>ラーコレ<\/title>/);
+  assert.match(read('src/js/app.js'), /map: 'ラーコレ'/);
+  assert.match(read('src/privacy.html'), /改定日：2026-12-03/);
+  // 変えないもの：パッケージ名・保存の名前（記録を引き継ぐ）・書き出しファイルの中の app
+  assert.match(read('capacitor.config.json'), /"appId": "io\.github\.fullmoonsatoshisudo\.ramenjunreicho"/);
+  assert.match(read('src/js/db.js'), /DB_NAME = 'ramen-junreicho'/);
+  assert.match(read('src/js/backup.js'), /BACKUP_APP = 'ramen-junreicho'/);
+  assert.match(read('src/js/pages/settings.js'), /`rakore-\$\{todayStr\(\)\}\.json`/);
+  // 書体：同梱・OFL・swap・見出しだけ（本文の body はシステムの書体）
+  const css = read('src/css/style.css');
+  assert.match(css, /@font-face \{[^}]*font-family: "Dela Gothic One";[^}]*DelaGothicOne-title\.woff2[^}]*font-display: swap;/);
+  assert.match(css, /\.appbar-title, \.page-title, \.sec-head h2, \.omikuji-card h2 \{\s*font-family: "Dela Gothic One"/);
+  assert.doesNotMatch(css.match(/\nbody \{[^}]*\}/)[0], /Dela/);
+  assert.match(read('src/assets/fonts/DelaGothicOne-OFL.txt'), /SIL Open Font License, Version 1\.1/);
+  const woff = fs.readFileSync(path.join(ROOT, 'src/assets/fonts/DelaGothicOne-title.woff2'));
+  assert.equal(woff.subarray(0, 4).toString('latin1'), 'wOF2');
+  assert.ok(woff.length < 200 * 1024, `書体が大きすぎる（${woff.length} バイト）`);
+  // 見出しの字がすべて、絞った書体に入っている（足りなければ tools/app/build-title-font.mjs で作り直す）
+  const { titleStrings, titleChars } = await import('./lib/title-text.mjs');
+  const have = new Set(read('tools/app/title-font-chars.txt').trim());
+  assert.ok(titleStrings().includes('ラーコレ') && titleStrings().includes('設定') && titleStrings().includes('制覇図鑑'));
+  const missing = [...titleChars()].filter(c => c !== ' ' && !have.has(c));
+  assert.deepEqual(missing, [], `書体に無い見出しの字：${missing.join('')}`);
+});
+
 console.log(`\n${passed} OK / ${failed} NG`);
 process.exit(failed ? 1 : 0);

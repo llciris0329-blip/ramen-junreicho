@@ -59,7 +59,7 @@ export async function makeBackup({ records, myShops, genreFixes, soupStyles = {}
 export function parseBackup(text) {
   let j;
   try { j = JSON.parse(text); } catch { throw new Error('JSON として読めないファイルです'); }
-  if (!j || j.app !== BACKUP_APP) throw new Error('らーめん巡礼帖の書き出しファイルではありません');
+  if (!j || j.app !== BACKUP_APP) throw new Error('ラーコレ（旧名：らーめん巡礼帖）の書き出しファイルではありません');
   if (j.version > BACKUP_VERSION) throw new Error('新しい版のアプリで書き出したファイルです。アプリを更新してください');
   let skipped = 0, badPhotos = 0;
   const records = [];

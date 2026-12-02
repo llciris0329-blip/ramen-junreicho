@@ -10,7 +10,7 @@ import { albumOn } from './record.js';
 import { mapDarkOn } from '../map.js';
 import { adFreeLeft } from '../reward-ui.js';
 
-const APP_VERSION = '1.0.17';
+const APP_VERSION = '1.0.18';
 const CONTACT = 'llciris0329@gmail.com';
 
 // ---------- 設定・このアプリについて（見出し＋行のリスト） ----------
@@ -37,7 +37,7 @@ export function openSettings() {
         <div class="btn-row mt12"><button type="button" class="btn btn-primary" data-act="export">${icon('download')}書き出す</button>
           <button type="button" class="btn btn-outline" data-act="import">${icon('upload')}読み込む</button></div>
         <input type="file" accept="application/json,.json" data-import hidden></div>
-        ${ctx.native ? `<div class="rows mt12">${sw('album', albumOn(), '撮った写真をスマホのアルバムにも保存する', 'カメラで撮った写真を Pictures/らーめん巡礼帖 にも保存します。アプリを消してもアルバムの写真は残ります')}</div>` : ''}</section>
+        ${ctx.native ? `<div class="rows mt12">${sw('album', albumOn(), '撮った写真をスマホのアルバムにも保存する', 'カメラで撮った写真を Pictures/ラーコレ にも保存します（1.0.17 までに保存した写真は Pictures/らーめん巡礼帖 に残ります）。アプリを消してもアルバムの写真は残ります')}</div>` : ''}</section>
       <section class="section"><h2>表示</h2><div class="rows">
         ${sw('unknown', state.filter.showUnknown !== false, '未判定の店を地図とリストに出す', '名前からジャンルが分からない店')}
         ${sw('mapDark', mapDarkOn(), '地図を暗くする', 'オフのときは、端末がダークモードでも明るい地図です')}
@@ -137,7 +137,7 @@ async function exportData() {
   try {
     const backup = await makeBackup({ records: state.records, myShops: state.myShops, genreFixes: state.genreFixes, soupStyles: state.soupStyles, hiddenShops: state.hiddenShops, wantShops: state.wantShops }, blobToDataUrl);
     const text = JSON.stringify(backup);
-    const name = `ramen-junreicho-${todayStr()}.json`;
+    const name = `rakore-${todayStr()}.json`; // 1.0.18 から（中身の形・app の名前 ramen-junreicho は前と同じ）
     if (ctx.native) await ctx.native.shareTextFile(name, text);
     else {
       const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));

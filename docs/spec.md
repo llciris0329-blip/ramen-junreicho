@@ -1,4 +1,4 @@
-# 仕様書：らーめん巡礼帖（ramen-app）
+# 仕様書：ラーコレ（旧名：らーめん巡礼帖。ramen-app）
 
 - 作成日：2026-11-29
 - 作成者：engineer
@@ -402,7 +402,34 @@ projects/ramen-app/
 - QA 22回目 中-1：戻らないときに基準を替えるまでの時間（SAT_FALLBACK_MS）を 5秒から15秒にした。重いエミュレーターで戻るのに12.9秒かかり、その間ネイティブのバナーは元の位置のままで、5秒で基準を替えると上の帯に重なったため。実機ではふつう0.3〜3秒で戻る。
 - 残り（低）：基準を替えたあと、値がさらに別の値に変わる端末では待たずに替えることがある（QA 22回目 E6）。3種類の値に変わる端末だけ。
 
-## 24. 残件（次にコードを触るときに直す）
+## 24. 1.0.18（versionCode 19）：アプリ名を「ラーコレ」に・見出しの書体（2026-12-03 オーナーの決定）
+### アプリ名
+- 「らーめん巡礼帖」→「**ラーコレ**」（ラーメンコレクション）。Google Play の掲載名は「ラーコレ - ラーメンコレクション」（docs/store-listing.md）。
+- 変えたところ（利用者に見える所すべて）：
+  - Android：`strings.xml` の app_name・title_activity_main（ホーム画面の名前）、`capacitor.config.json` の appName
+  - 画面：`index.html` の `<title>` と上の帯（地図の画面の題。`app.js` の TITLES.map）
+  - 写真のアルバム：`Pictures/ラーコレ`（`native.js`・`AlbumPlugin.java` の初期値・設定の説明文）。1.0.17 までに保存した写真は `Pictures/らーめん巡礼帖` に残る（動かさない。設定とプライバシーポリシーに書いた）
+  - 書き出しのファイル名：`rakore-YYYY-MM-DD.json`（前は `ramen-junreicho-…`）。読み込みのときの「〜の書き出しファイルではありません」の文言
+  - プライバシーポリシー（`src/privacy.html`）：アプリ名（旧名も併記）・改定日 2026-12-03
+  - ストアのフィーチャーグラフィックを作る `tools/app/store-images.mjs` の見出し
+- **変えないもの**（利用者のデータと配布の連続性を守るため）：
+  - パッケージ名（appId）`io.github.fullmoonsatoshisudo.ramenjunreicho`・Java のパッケージ
+  - IndexedDB の名前 `ramen-junreicho`・localStorage の `rj.*`（変えると記録が消えたように見える）
+  - 書き出しファイルの中の `app: 'ramen-junreicho'`（前の版の書き出しファイルを読めるように。新しい版で書き出したファイルを古い版でも読める）
+  - リポジトリ名・`release/ramen-junreicho-*` のファイル名・`RJ_BUILD_DIR` などの作業用の名前、Overpass に送る User-Agent `ramen-junreicho`
+  - AdMob の管理画面での名前（「らーめん巡礼帖（Android）」「巡礼帖_バナー_…」）：管理画面の中だけの名前で、利用者には見えない。変えるならオーナーが管理画面で
+  - プライバシーポリシーの公開 URL（`…/ramen-junreicho-privacy`）：Play Console に登録済みなので URL はそのまま、中身だけ差しかえる
+### 見出しの書体
+- **Dela Gothic One**（デラゴシック。SIL Open Font License 1.1。`src/assets/fonts/DelaGothicOne-OFL.txt`）を、アプリ名と画面の題・大きな見出しだけに使う。本文・ボタン・ダイアログはシステムの書体のまま。
+- 使う所：上の帯の題（`.appbar-title`）、重ねるページの題（`.page-title`）、図鑑の節の見出し（`.sec-head h2`）、おみくじの見出し（`.omikuji-card h2`）。
+- 同梱：`src/assets/fonts/DelaGothicOne-title.woff2`（約 31KB・323 字）。元の TTF（Google Fonts の公式リポジトリ `ofl/delagothicone/`、2.5MB）から、見出しの字＋ひらがな・カタカナ・英数字・よく使う記号だけに絞った（`tools/app/build-title-font.mjs`。pyftsubset を使う）。入れた字の一覧は `tools/app/title-font-chars.txt`。
+- `@font-face` は `font-display: swap`（読み込むまではシステムの書体で出す）。太さは書体そのもの（400）にし、`font-synthesis: none` で太字を重ねて作らない（重ねると字がつぶれる）。
+- 見出しの字を足したら `node tools/app/build-title-font.mjs <TTF>` で作り直す。npm test が `tools/lib/title-text.mjs` で画面のコードから見出しの字を集め、一覧に無い字があれば知らせる。
+- 確かめ方：`node tools/app/title-check.mjs`（Playwright）。360px 幅・明るい／ダークの両方で、地図・リスト・記録・図鑑・おみくじ・設定の題と、いちばん長いページの題（「プライバシーポリシー」296px にちょうど収まる）が1行に収まること、書体が読み込まれたこと、本文はシステムの書体のままのこと、上の帯の高さが変わらないことを確かめ、`docs/screens/rakore-{map,list,omikuji,settings}.png`（と `-dark`）を撮る。check:web も通す。
+- 気をつけること：Dela Gothic One は画数の多い漢字（「設」など）が 20px ではつぶれ気味になる。題を足すときは短く、なるべくかな・カタカナで。これより長い題は省略（…）になる。
+- アイコンの案（まだ使わない）：`docs/icon-drafts/`（A〜D と比べる紙 sheet.png。`tools/app/draw-icon-drafts.py`）。オーナーが選ぶまでアイコンは今のまま。
+
+## 25. 残件（次にコードを触るときに直す）
 - ~~`src/js/app.js` のコメントに「地図の画面にはもともと広告を出さない」が残っている~~（1.0.14 で直した）（1.0.9 から地図にもバナーを出す。15章）。審査5回目（review/2026-12-01-review-5.md）の指摘。書類だけの修正の回なので、コードは次に触るときに直す
 - 220 字を超える長い行（JS 56 行）を読みやすく折る（審査5回目 B7）
 - ~~`src/css/style.css` のコメントに、上のバナー（1.0.12 まで）のころの説明が残っている~~（1.0.17 で直した。--ad-top・--ad-bottom・--ad-map をやめた）
