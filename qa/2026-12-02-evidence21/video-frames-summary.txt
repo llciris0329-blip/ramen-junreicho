@@ -1,0 +1,56 @@
+== i2
+  0.000s frame    1  ad/other - 
+  1.671s frame    3  normal - 
+  2.638s frame   26  ad/other - 
+ 21.962s frame  105  SHIFTED - 
+ 22.539s frame  107  normal - [32, 32]
+ 24.362s frame  108  normal banner [33, 113]
+frames 126 shifted+banner violations: 0 []
+shifted frames: 2, 21.962..22.107
+== i4
+  0.000s frame    1  ad/other - 
+  2.215s frame    4  ad/other banner [33, 113]
+  2.605s frame    5  normal banner [33, 113]
+  3.391s frame   12  normal - 
+  7.079s frame   35  ad/other - 
+ 31.820s frame   75  SHIFTED - 
+ 32.003s frame   85  normal - 
+ 33.003s frame  106  normal banner [33, 113]
+ 42.361s frame  194  normal - 
+ 42.630s frame  196  normal banner [33, 113]
+frames 217 shifted+banner violations: 0 []
+shifted frames: 10, 31.820..31.986
+== r3
+  0.000s frame    1  ad/other - 
+ 53.217s frame  581  SHIFTED - 
+ 53.623s frame  585  normal - 
+ 54.056s frame  588  normal banner [33, 113]
+frames 639 shifted+banner violations: 0 []
+shifted frames: 4, 53.217..53.456
+== r4
+  0.000s frame    1  ad/other - 
+ 19.086s frame  206  SHIFTED - 
+ 20.419s frame  211  normal - 
+ 22.432s frame  222  normal banner [33, 113]
+frames 249 shifted+banner violations: 0 []
+shifted frames: 5, 19.086..19.567
+== r5
+  0.000s frame    1  ad/other - 
+ 27.620s frame  258  SHIFTED - 
+ 28.426s frame  264  normal - 
+ 28.875s frame  267  normal banner [33, 113]
+frames 288 shifted+banner violations: 0 []
+shifted frames: 6, 27.620..28.026
+== r6
+  0.000s frame    1  ad/other - 
+ 17.912s frame  200  SHIFTED - 
+ 18.608s frame  205  normal - 
+ 19.655s frame  219  normal banner [33, 113]
+frames 268 shifted+banner violations: 0 []
+shifted frames: 5, 17.912..18.260
+== af
+  0.000s frame    1  ad/other - 
+  4.414s frame   51  SHIFTED - 
+  6.058s frame   58  normal - 
+frames 62 shifted+banner violations: 0 []
+shifted frames: 7, 4.414..5.291
