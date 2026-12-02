@@ -1,0 +1,7 @@
+["SAT_FALLBACK_MS",15000]
+["B 戻らない",{"wait":200,"adopt":false},{"wait":200,"adopt":false},{"wait":200,"adopt":false},{"wait":200,"adopt":false},{"wait":0,"adopt":true}]
+["22回目の実測 12.88s で戻る",{"adoptAt":null,"showAt":14070}]
+["20s で戻る",{"adoptAt":15270}]
+["E2",{"wait":200,"adopt":false},{"wait":200,"adopt":false},{"wait":0,"adopt":true}]
+["E3",{"wait":200,"adopt":false},{"wait":0,"adopt":true}]
+["E6",{"wait":0,"adopt":true},{"wait":1000,"adopt":false},{"wait":0,"adopt":true}]

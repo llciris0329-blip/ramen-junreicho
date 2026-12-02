@@ -1,0 +1,6 @@
+["E1 戻らない",{"wait":200,"adopt":false},{"wait":200,"adopt":false},{"wait":200,"adopt":false}]
+["E2 C→戻らない",{"wait":200,"adopt":false},{"wait":200,"adopt":false},{"wait":200,"adopt":false}]
+["E3 0/10 行き来",{"wait":1000,"adopt":false},[10700,{"wait":1000,"adopt":false}],[11400,{"wait":1000,"adopt":false}],[12100,{"wait":1000,"adopt":false}],[12800,{"wait":1000,"adopt":false}],[13500,{"wait":1000,"adopt":false}],[14200,{"wait":1000,"adopt":false}],[14900,{"wait":1000,"adopt":false}],[15600,{"wait":1000,"adopt":false}],[16599,{"wait":200,"adopt":false}],[16600,{"wait":200,"adopt":false}]]
+["E4 placed null",{"wait":500,"adopt":false},{"wait":0,"adopt":false},{"wait":1000,"adopt":false}]
+["E5 戻ってまたずれ",{"wait":200,"adopt":false},{"wait":200,"adopt":false},{"wait":200,"adopt":false},{"wait":200,"adopt":false}]
+["E6 adopt 後に3つ目の値",{"wait":200,"adopt":false},{"wait":1000,"adopt":false},{"wait":0,"adopt":true}]

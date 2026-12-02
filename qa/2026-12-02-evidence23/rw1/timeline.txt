@@ -1,0 +1,13 @@
+ -44.79  sat=0
+   1.14  全画面の広告を閉じた
+   1.23  wait 905
+   2.38  wait 200
+   5.15  sat=24
+   5.15  wait 1000
+   6.15  resume
+{'mode': 'test', 'ready': True, 'bannerShown': True, 'bannerHeight': 64, 'placedSat': 24, 'sat': 24, 'banner': 1, 'interstitial': 0, 'rewarded': 1}
+
+# 画面写真ごとの pos.py（写真は容量のため消した。最初の12枚は contact-first12.png）
+# 0.42〜4.15秒（4枚）：? のみ（WebView の絵が止まり、広告の前のおみくじのダイアログの絵。バナーなし）
+# 5.11・5.87秒：R0-63（ステータスバー）B63-263（すき間・バナーなし）R263-（上の帯）
+# 6.68〜24.46秒（36枚）：R0-63 W65-229（バナー）B231-263 R263-（上の帯）。ずれたコマ 0
