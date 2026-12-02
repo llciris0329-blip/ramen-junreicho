@@ -671,7 +671,7 @@ await test('1.0.17（審査8回目 必ず1・QA 20回目 低-1）：全画面の
   assert.ok(g4.wait(10, 24, SAT_FALLBACK_MS + 500).wait > 0, '変わって1秒たつまでは出さない');
   assert.equal(g4.wait(10, 24, SAT_FALLBACK_MS + 1050).adopt, true);
   assert.equal(g.matches(23.6, 24), true, '1px 未満の差は同じとみなす（CSS は整数に切り捨て）');
-  assert.ok(SAT_FALLBACK_MS >= 3000, 'エミュレーターで測った最長（3 秒）より長く待つ');
+  assert.ok(SAT_FALLBACK_MS >= 13000, 'エミュレーターで測った最長（QA 22回目 12.9 秒）より長く待つ');
   // native.js：つなぎ方
   const n = read('src/js/native.js');
   assert.match(n, /import \{ createInsetGate \} from '\.\/ads-policy\.js';/);

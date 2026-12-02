@@ -79,7 +79,8 @@ export function createTouchTracker() {
 // 戻るのを待つ間は SAT_POLL_MS ごとに確かめ直す
 export const SAT_SETTLE_MS = 1000;
 export const SAT_POLL_MS = 200;
-export const SAT_FALLBACK_MS = 5000;
+// 15秒（QA 22回目 中-1）：重い端末では戻るのに12.9秒かかり、その間ネイティブ側のバナーは元の位置のままだった。5秒で基準を替えると上の帯に重なる
+export const SAT_FALLBACK_MS = 15000;
 export function createInsetGate() {
   const g = { last: null, changedAt: 0, mismatchSince: 0, placed: null };
   const gate = {
