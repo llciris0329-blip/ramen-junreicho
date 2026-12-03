@@ -58,8 +58,8 @@
 地図データ © OpenStreetMap contributors（ODbL）／地図表示 © OpenFreeMap © OpenMapTiles
 
 ## 画像
-- アイコン 512×512：src/assets/icon-512.png（図形で描いたもの。AI 生成ではない）
-- フィーチャーグラフィック 1024×500：store/feature-graphic.png（HTML/CSS で作成。AI 生成ではない。1.0.18 でアプリ名「ラーコレ」〈Dela Gothic One〉に作り直した）
+- アイコン 512×512：store/icon-512.png（32bit RGBA・角は丸めない。元の絵 docs/icon-final/rakore-icon-source.png は Codex の画像生成で作った **AI 生成** の当社オリジナル。Play Console で AI 生成として申告する）
+- フィーチャーグラフィック 1024×500：store/feature-graphic.png（HTML/CSS で作成。1.0.18 でアプリ名「ラーコレ」〈Dela Gothic One〉に作り直し、AI 生成のアイコンを中に入れたので **AI 生成を含む** として申告する）
 - スマホのスクリーンショット 1080×1920（9:16）：store/screenshot-1-map.png、-2-filter.png、-3-list.png、-4-record-edit.png、-5-records.png、-6-zukan.png（Web 版を撮影。見本の記録は架空の店名・図形のラーメン絵。AI 生成ではない。1.0.18 で上の帯の題が「ラーコレ」の画面に撮り直した）
 
 ## データ セーフティ（回答案）
