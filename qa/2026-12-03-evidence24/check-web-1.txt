@@ -1,0 +1,28 @@
+
+> check:web
+> node tools/app/web-check.mjs
+
+OK  店のデータを読み込んだ
+OK  地図に店のピン（またはクラスタ）が出る
+OK  件数の札が地図の上に浮いている
+OK  画面に絵文字が無い（タブ・ボタン）
+OK  上の帯は朱（紺が残っていない）
+OK  チップ「家系」で絞り込める（8731 → 207）
+OK  ジャンルで絞っても「未判定の店も◯店」の案内は出ない（地図・リスト）
+OK  「未判定」チップで未判定の店も一緒に出せる
+OK  ジャンルを5つ選んでも件数の札は1行（長いときは省略）（36px）
+OK  絞り込みシートの押せるものが44px以上（[]）
+OK  「営業中の店だけ」で絞れる（件数がシートの表示と同じ）（1602・1,602 店を表示する）
+OK  絞り込みボタンに絞っている数が出る
+OK  「解除する」で元に戻る
+OK  まとまりの丸と数字は拡大（14以上）では描かない（数字だけ残らない）
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+page.evaluate: Target page, context or browser has been closed
+    at st (/Volumes/Untitled/ai-app-company/projects/ramen-app/tools/app/web-check.mjs:51:34)
+    at /Volumes/Untitled/ai-app-company/projects/ramen-app/tools/app/web-check.mjs:103:20
+
+Node.js v26.0.0
+EXIT 1

@@ -1,0 +1,34 @@
+{
+ "title": "らーめん巡礼帖",
+ "appbar": "らーめん巡礼帖",
+ "records": [
+  {
+   "shop": "東京駅 斑鳩",
+   "stars": 0,
+   "memo": "QA24 1.0.18で保存した記録",
+   "photos": [
+    14949
+   ],
+   "date": "2026-12-03"
+  },
+  {
+   "shop": "津軽煮干 ひらこ屋",
+   "stars": 4,
+   "memo": "QA24 1.0.17で保存した記録",
+   "photos": [
+    15136
+   ],
+   "date": "2026-12-03"
+  }
+ ],
+ "wantShops": [
+  "n6302992886"
+ ],
+ "myShops": 0,
+ "dbs": [
+  "ramen-junreicho"
+ ],
+ "ls": {
+  "rj.location": "no"
+ }
+}

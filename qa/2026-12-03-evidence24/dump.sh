@@ -1,0 +1,3 @@
+#!/bin/zsh
+# アプリの状態（記録の数・写真・行きたい・localStorage の rj.*）をまとめて出す
+node cdp.mjs '(async()=>{const s=__rj.state;const ls=Object.fromEntries(Object.entries(localStorage).filter(([k])=>k.startsWith("rj.")&&k!=="rj.remoteCheckedAt").map(([k,v])=>[k,v.slice(0,160)]));const dbs=(await indexedDB.databases()).map(d=>d.name);return JSON.stringify({title:document.title,appbar:document.querySelector(".appbar-title")?.textContent,records:s.records.map(r=>({shop:r.shopName,stars:r.stars,memo:r.memo,photos:(r.photos||[]).map(p=>p&&p.size||String(p).slice(0,20)),date:r.date})),wantShops:Object.keys(s.wantShops||{}),myShops:(s.myShops||[]).length,dbs,ls},null,1)})()'

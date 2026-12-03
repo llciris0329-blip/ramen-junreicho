@@ -1,0 +1,23 @@
+{
+ "title": "ラーコレ",
+ "appbar": "ラーコレ",
+ "records": [
+  {
+   "shop": "津軽煮干 ひらこ屋",
+   "stars": 4,
+   "memo": "QA24 1.0.17で保存した記録",
+   "photos": [
+    15136
+   ],
+   "date": "2026-12-03"
+  }
+ ],
+ "wantShops": [],
+ "myShops": 0,
+ "dbs": [
+  "ramen-junreicho"
+ ],
+ "ls": {
+  "rj.location": "no"
+ }
+}

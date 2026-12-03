@@ -1,0 +1,47 @@
+{
+ "title": "ラーコレ",
+ "appbar": "ラーメンおみくじ",
+ "records": [
+  {
+   "shop": "Smile Thailand",
+   "stars": 0,
+   "memo": "",
+   "photos": [],
+   "date": "2026-12-03"
+  },
+  {
+   "shop": "東京駅 斑鳩",
+   "stars": 0,
+   "memo": "QA24 1.0.18で保存した記録",
+   "photos": [
+    14949
+   ],
+   "date": "2026-12-03"
+  },
+  {
+   "shop": "津軽煮干 ひらこ屋",
+   "stars": 4,
+   "memo": "QA24 1.0.17で保存した記録",
+   "photos": [
+    15136
+   ],
+   "date": "2026-12-03"
+  }
+ ],
+ "wantShops": [
+  "n6302992886"
+ ],
+ "myShops": 0,
+ "dbs": [
+  "ramen-junreicho"
+ ],
+ "ls": {
+  "rj.skins": "{\"v\":2,\"owned\":{\"theme-ai\":{\"until\":1798866005643,\"total\":2592000000}},\"selected\":{\"theme\":\"theme-ai\"}}",
+  "rj.adFreeUntil": "1796361420541",
+  "rj.interstitial": "{\"saves\":0,\"lastShownAt\":1796274906684}",
+  "rj.filter": "{\"genres\":[],\"visit\":\"all\",\"want\":false,\"openNow\":false,\"includeUnknownHours\":false,\"showUnknown\":true,\"showHidden\":false}",
+  "rj.lastExport": "2026-12-03",
+  "rj.omikuji": "{\"day\":\"2026-12-03\",\"draws\":2,\"credits\":0,\"fallbackUsed\":false}",
+  "rj.location": "no"
+ }
+}

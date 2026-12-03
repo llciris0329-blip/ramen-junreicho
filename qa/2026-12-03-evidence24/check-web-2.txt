@@ -1,0 +1,227 @@
+
+> check:web
+> node tools/app/web-check.mjs
+
+OK  店のデータを読み込んだ
+OK  地図に店のピン（またはクラスタ）が出る
+OK  件数の札が地図の上に浮いている
+OK  画面に絵文字が無い（タブ・ボタン）
+OK  上の帯は朱（紺が残っていない）
+OK  チップ「家系」で絞り込める（8731 → 207）
+OK  ジャンルで絞っても「未判定の店も◯店」の案内は出ない（地図・リスト）
+OK  「未判定」チップで未判定の店も一緒に出せる
+OK  ジャンルを5つ選んでも件数の札は1行（長いときは省略）（36px）
+OK  絞り込みシートの押せるものが44px以上（[]）
+OK  「営業中の店だけ」で絞れる（件数がシートの表示と同じ）（1500・1,500 店を表示する）
+OK  絞り込みボタンに絞っている数が出る
+OK  「解除する」で元に戻る
+OK  まとまりの丸と数字は拡大（14以上）では描かない（数字だけ残らない）
+OK  ズームすると店のピンが出る
+OK  店カードに「記録する」（主）・ルート・詳しく
+OK  選んだ店がしずく形のピンになる
+OK  店カードに営業時間の状態が出る
+OK  店カードの営業時間は日本語（「今日 11:00〜」など）（東京都・60m営業時間不明）
+OK  しおりのボタンと店名の1行目の高さがそろう（0px ずれ）
+OK  定休日の店カードは「本日定休」だけ（「準備中」「今日 定休」を並べない）（<span class="open-closed">本日定休</span>）
+OK  名前のない店は地図・リストに出さない
+OK  店カードの押せるものが44px以上（[]）
+OK  「行きたい」に入れられる
+OK  絞り込み「行きたいの店だけ」
+OK  検索の候補の店に都道府県と距離
+OK  候補を選ぶと地図が動く
+OK  リスト：現在地から近い順に50件
+OK  リストの検索で店名をしぼれる（38件）
+OK  ジャンルを複数（家系・醤油）付け、家系に「店炊き」
+OK  店の詳細の営業時間は日本語で1回だけ出る（OSM の書き方は出さない）（営業時間営業中月〜日 11:00〜22:30）
+OK  読めない営業時間は原文を出さず「お店の情報をご確認ください」（営業時間営業時間はお店の情報をご確認ください）
+OK  店の詳細の押せるものが44px以上（[]）
+OK  ジャンルはお店の目安だけ＋「ほかのジャンル」
+OK  写真の撮影日時が日付・時刻に入る
+OK  日付・時刻の欄にアプリのアイコンを重ねない（アイコンは入力欄のもの1つ）
+OK  価格に負の数を入れるとその場で知らせる
+OK  お知らせは「保存する」の帯に重ならない（8px）
+OK  価格に大きすぎる数を入れてもその場で知らせる
+OK  正しい価格なら知らせは消える
+OK  写真の注意書き（アプリ内に保存）
+OK  記録の入力の押せるものが44px以上（[]）
+OK  保存すると「保存しました」＋「見る」（保存しました見る）
+OK  訪問時刻・トッピング・価格が保存される
+OK  記録の詳細に写真・好み・トッピング・価格・メモ
+OK  メモのタグは文字のまま（画面に入らない）
+OK  記録を直せる
+OK  店選びは検索欄が常にあり、近い順・都道府県と距離つき
+OK  「追加する」の連打で店が重複しない
+OK  写真が無い記録は丼のアイコン（暗い四角にしない）
+OK  見せ方「リスト」
+OK  合計の段の「◯ ジャンル」が単語の途中で折り返さない
+OK  見せ方「お店ごと」（回数・最後の日）
+OK  見せ方「カレンダー」
+OK  カレンダーの最後の行が「記録する」ボタンに隠れない（40px）
+OK  カレンダーの日を押すと記録が開く
+OK  番付「序ノ口」・店数・バッジ（店数のバッジを含む）
+OK  都道府県のタイル47個・行った店の多い都道府県
+OK  都道府県のタイルは正しい略し方（神奈川・和歌山・鹿児島）
+OK  地方の名前は「・」の所でだけ折り返す（「九州・沖／縄」にならない）
+OK  都道府県のタイルの文字が枠からはみ出さない
+OK  ジャンル図鑑のカードは「まだ」と「近くに◯店」の2行
+OK  都道府県のタイルが枠の中に全部入る（横スクロールなし）
+OK  図鑑の統計カードの見出しが枠からはみ出さない（0枚）
+OK  幅375pxでも都道府県のタイルが枠に入る
+OK  幅412pxでも都道府県のタイルが枠に入る
+OK  ジャンルのシートから「このジャンルの店を地図で探す」
+OK  非表示にした店は出ない
+OK  設定の先頭に「記録の保存場所」（件数・写真・容量・最後の書き出し）
+OK  データの出典にジャンル付きデータの置き場所（GitHub）
+OK  書き出しは版3（行きたい・トッピング・価格・時刻・スープ・非表示）
+OK  「非表示にした店」から元に戻せる
+OK  読み込むと記録（写真・新しい項目つき）と行きたい店が戻る
+OK  画像にならない写真は外して知らせる
+OK  古い版（版1）のファイルも読める
+OK  プライバシーポリシーに撮影日時・トッピング等の記載
+OK  読み直しても入力中の記録（下書き）に戻る
+OK  ダークモード：選んだタブの文字のコントラストが4.5以上（6.94）
+OK  ダークモード：件数の数字の文字のコントラストが4.5以上（6.94）
+OK  端末がダークモードでも地図は明るい地図（liberty）・出典の帯も明るい
+OK  設定に「地図を暗くする」（初期オフ）
+OK  設定のスイッチは行の文字を押しても切り替わる
+OK  「地図を暗くする」をオンにすると dark スタイル（店の層も残る）・出典の帯も暗い
+OK  オンのときは端末がライトでも暗い地図のまま
+OK  「地図を暗くする」は読み直しても覚えている
+OK  オフに戻すと明るい地図
+OK  Web 版のブラウザの「戻る」で、重ねたページ → 地図タブの順に戻る（アプリの外に出ない）（[{"url":"http://localhost:8653/","pages":0,"records":true},{"url":"http://localhost:8653/","map":true}]）
+OK  幅320px：下のタブは5つ（おみくじが一番右）・どれも44px以上・文字が切れない（[{"w":64,"h":67,"cut":false,"t":"地図"},{"w":64,"h":67,"cut":false,"t":"リスト"},{"w":64,"h":67,"cut":false,"t":"記録"},{"w":64,"h":67,"cut":false,"t":"図鑑"},{"w":64,"h":67,"cut":false,"t":"おみくじ"}]）
+OK  幅375px：下のタブは5つ（おみくじが一番右）・どれも44px以上・文字が切れない（[{"w":75,"h":67,"cut":false,"t":"地図"},{"w":75,"h":67,"cut":false,"t":"リスト"},{"w":75,"h":67,"cut":false,"t":"記録"},{"w":75,"h":67,"cut":false,"t":"図鑑"},{"w":75,"h":67,"cut":false,"t":"おみくじ"}]）
+OK  おみくじの画面：説明（まだ行っていない店・1日1回無料・引き直しは広告）とくじ箱の絵と「おみくじを引く」
+OK  地図の上の丸いおみくじボタンは無い
+OK  おみくじのお知らせは店カード（のボタン）に重ならない（{"gap":8,"vh":844,"bottom":"366px","tr":"matrix(1, 0, 0, 1, 0, 9.34493)","text":"おみくじのお知らせの位置の確認"}）
+OK  おみくじ：1回目は無料で、まだ行っていない店の店カードが出る
+OK  おみくじの店カードの中に「別の店を引く」
+OK  おみくじ：引き直しは、何がもらえるかを見せてから選ぶ
+OK  ダイアログを開くとお知らせは消える（ダイアログに重ならない）
+OK  ダイアログを開いている間のお知らせは、暗い幕の下に出る
+OK  おみくじ：引き直すと別の店
+OK  きせかえ：6カテゴリ・約30種と使い方（30日）が出る（Web 版は「広告を見て」と出さない）
+OK  きせかえの一覧の押せるものが44px以上（[]）
+OK  きせかえ：番付のカードの色と称号が変わる
+OK  きせかえ：アプリの色（藍）と、ほかの種類も同時に使える
+OK  きせかえ：称号を選ぶと番付のカードの称号が変わる
+OK  きせかえのお知らせは図鑑の押せる部品（カード・ボタン）に重ならない（番付のカードの上）（{"atTop":true,"inCard":false,"overButtons":false}）
+OK  きせかえ：使っているものに「使用中・あと30日」
+OK  設定に使っているきせかえと残りの日数
+OK  きせかえ：期限が切れたら自動で元の見た目に戻る（記録は変わらない）
+OK  きせかえ：いつでも元に戻せる
+OK  Web 版には「広告を24時間消す」を出さない（もともと広告が無い）
+OK  アプリ：バナーは画面のいちばん上・上の帯との間に 12px の押せないすき間（TOP_CENTER・margin 0）（{"position":"TOP_CENTER","margin":0,"top":0,"bottom":60,"headerTop":72}）
+OK  アプリ：地図・検索欄・下のタブはバナーの下（上の帯より下）、タブは普通の位置
+OK  アプリ：上の帯の設定ボタンはバナーから 12px 以上はなれている
+OK  アプリ：検索の候補はバナーに重ならない（バナーの下 12px より下）（候補の上 194px（下 492px）・バナーの下 60px）
+OK  アプリ：候補を出してもバナーはそのまま・地図は動かない
+OK  アプリ：店カードはバナーに重ならない（下のタブの上）
+OK  アプリ：候補を押して店カード・地図の移動のあとも、バナーの出し入れが起きない・地図は動かない（[["showBanner",0,1796274500041,"TOP_CENTER"]]）
+OK  アプリ：店カードを出し入れしても、バナーの出し入れが起きない・地図は動かない
+OK  アプリ：絞り込みシートの間はバナーを隠すが、地図の場所はあけたまま（動かない）
+OK  アプリ：シートを閉じたらバナーは同じ場所に戻る（地図は動かない）
+OK  アプリ：リストでもバナーは画面のいちばん上（同じ位置・出し直しなし）
+OK  アプリ：「広告を24時間消す」はバナーから、すき間 12＋上の帯の分はなれている
+OK  アプリ：バナーが出ている画面に「広告を24時間消す」が出る
+OK  アプリ：見る前に何がもらえるかを見せる
+OK  アプリ：「広告を見る」を押すと「広告を読み込んでいます…」が出てボタンを押せなくなる（{"text":true,"disabled":true}）
+OK  アプリ：読み込み中は閉じられず、二重に始めない
+OK  アプリ：広告が終わると確認の画面は閉じる
+OK  アプリ：途中で閉じたらごほうびなし
+OK  アプリ：最後まで見たら24時間バナーを出さない（テスト用のリワードID）（{"bannerOn":false,"left":86399481,"calls":[["showBanner",0,1796274500041,"TOP_CENTER"],["hideBanner",null,1796274504860],["resumeBanner",null,1796274506486],["hideBanner",null,1796274506634],["prepareReward","ca-app-pub-3940256099942544/5224354917"],["showReward"],["resumeBanner",null,1796274512700],["hideBanner",null,1796274512743],["prepareReward","ca-app-pub-3940256099942544/5224354917"],["showReward"]],"dialogs":0}）
+OK  アプリ：設定に広告なしの残り時間
+OK  アプリ：地図 → おみくじ：同じ位置なので、タブを替えてもバナーの出し入れが起きない
+OK  アプリ：1.0.17：おみくじの画面にもバナー（いちばん上）。「おみくじを引く」ボタンはバナーからすき間 12＋上の帯＋くじ箱の絵の分はなれている（{"position":"TOP_CENTER","margin":0,"top":0,"bottom":60,"headerTop":72,"omBtn":563.75}）
+OK  アプリ：現在地を使っていないときは、その案内を出す
+OK  アプリ：無料を使ったあとは「広告を見て引く」
+OK  アプリ：広告を用意できないときは「今は広告を用意できません」で、1回だけ無料で引き直せる（{"toasts":"広告を最後まで見ると、ごほうびがもらえます｜24時間、広告を消しました｜おみくじ 末吉：今日の一杯は「MENクライ」｜今は広告を用意できないので、今日は1回だけ無料で引き直しました。おみくじ 末吉：今日の一杯は「金鈴」","st":{"day":"2026-12-03","draws":2,"credits":0,"fallbackUsed":true}}）
+OK  アプリ：無料を使ったあとは「広告を見て引く」
+OK  アプリ：無料の引き直しは1日1回だけ
+OK  アプリ：絞り込みシート（地図）：バナーの場所の幕を押しても閉じない・何も起きない
+OK  アプリ：絞り込みシート（地図）：閉じる操作から1秒以内にバナーが出ない（1秒あとには出る）（[]）
+OK  アプリ：ジャンルを付けるシート（地図の店カード）：バナーの場所の幕を押しても閉じない・何も起きない
+OK  アプリ：ジャンルを付けるシート（地図の店カード）：閉じる操作から1秒以内にバナーが出ない（1秒あとには出る）（[]）
+OK  アプリ：きせかえのシート（図鑑）：バナーの場所の幕を押しても閉じない・何も起きない
+OK  アプリ：きせかえのシート（図鑑）：閉じる操作から1秒以内にバナーが出ない（1秒あとには出る）（[]）
+OK  アプリ：絞り込みシート（リスト）：バナーの場所の幕を押しても閉じない・何も起きない
+OK  アプリ：絞り込みシート（リスト）：閉じる操作から1秒以内にバナーが出ない（1秒あとには出る）（[]）
+OK  アプリ：確認のダイアログ（広告を24時間消す）：バナーの場所の幕を押しても閉じない・何も起きない
+OK  アプリ：確認のダイアログ（広告を24時間消す）：閉じる操作から1秒以内にバナーが出ない（1秒あとには出る）（[]）
+OK  アプリ：タブ「list」に替えた直後：0〜1.6秒の間に中身の位置が動かない（182〜182px（37回））
+OK  アプリ：タブ「records」に替えた直後：0〜1.6秒の間に中身の位置が動かない（214〜214px（38回））
+OK  アプリ：タブ「zukan」に替えた直後：0〜1.6秒の間に中身の位置が動かない（190〜190px（38回））
+OK  アプリ：タブ「omikuji」に替えた直後：0〜1.6秒の間に中身の位置が動かない（563.8〜563.8px（38回））
+OK  アプリ：タブ「map」に替えた直後：0〜1.6秒の間に中身の位置が動かない（252〜252px（38回））
+OK  アプリ：地図：絞り込みシートを閉じた直後：0〜1.6秒の間に中身の位置が動かない（252〜252px（38回））
+OK  アプリ：リスト：絞り込みシートを閉じた直後：0〜1.6秒の間に中身の位置が動かない（182〜182px（38回））
+OK  アプリ：図鑑：きせかえのシートを閉じた直後：0〜1.6秒の間に中身の位置が動かない（190〜190px（38回））
+OK  アプリ：店の詳細：確認のダイアログを閉じた直後：0〜1.6秒の間に中身の位置が動かない（-203〜-203px（38回））
+OK  アプリ：記録一覧：記録を保存して戻った直後：0〜1.6秒の間に中身の位置が動かない（134〜134px（38回））
+OK  システムバーなし（ステータスバー CSS 0・プラグイン 0）：map：バナーは最上部・上の帯との間 12px・押せる部品はバナー±12px に無い・タブは普通の位置（{"pos":"TOP_CENTER","margin":0,"top":0,"bottom":60,"gap":12,"tabsTop":776,"tabsBottom":844,"sab":"0px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  システムバーなし：map：押しても閉じない範囲＝実際のバナーの位置±16px（{"pos":"TOP_CENTER","margin":0,"top":0,"bottom":60,"gap":12,"tabsTop":776,"tabsBottom":844,"sab":"0px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  システムバーなし（ステータスバー CSS 0・プラグイン 0）：list：バナーは最上部・上の帯との間 12px・押せる部品はバナー±12px に無い・タブは普通の位置（{"pos":"TOP_CENTER","margin":0,"top":0,"bottom":60,"gap":12,"tabsTop":776,"tabsBottom":844,"sab":"0px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  システムバーなし：list：押しても閉じない範囲＝実際のバナーの位置±16px（{"pos":"TOP_CENTER","margin":0,"top":0,"bottom":60,"gap":12,"tabsTop":776,"tabsBottom":844,"sab":"0px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  システムバーなし（ステータスバー CSS 0・プラグイン 0）：records：バナーは最上部・上の帯との間 12px・押せる部品はバナー±12px に無い・タブは普通の位置（{"pos":"TOP_CENTER","margin":0,"top":0,"bottom":60,"gap":12,"tabsTop":776,"tabsBottom":844,"sab":"0px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  システムバーなし：records：押しても閉じない範囲＝実際のバナーの位置±16px（{"pos":"TOP_CENTER","margin":0,"top":0,"bottom":60,"gap":12,"tabsTop":776,"tabsBottom":844,"sab":"0px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  システムバーなし（ステータスバー CSS 0・プラグイン 0）：zukan：バナーは最上部・上の帯との間 12px・押せる部品はバナー±12px に無い・タブは普通の位置（{"pos":"TOP_CENTER","margin":0,"top":0,"bottom":60,"gap":12,"tabsTop":776,"tabsBottom":844,"sab":"0px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  システムバーなし：zukan：押しても閉じない範囲＝実際のバナーの位置±16px（{"pos":"TOP_CENTER","margin":0,"top":0,"bottom":60,"gap":12,"tabsTop":776,"tabsBottom":844,"sab":"0px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  システムバーなし（ステータスバー CSS 0・プラグイン 0）：omikuji：バナーは最上部・上の帯との間 12px・押せる部品はバナー±12px に無い・タブは普通の位置（{"pos":"TOP_CENTER","margin":0,"top":0,"bottom":60,"gap":12,"tabsTop":776,"tabsBottom":844,"sab":"0px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  システムバーなし：omikuji：押しても閉じない範囲＝実際のバナーの位置±16px（{"pos":"TOP_CENTER","margin":0,"top":0,"bottom":60,"gap":12,"tabsTop":776,"tabsBottom":844,"sab":"0px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  システムバーなし：店の詳細：バナーは同じ位置（出し直しなし）・ページの上の帯との間 12px・押せる部品が近くに無い・押しても閉じない範囲もそこ（{"pos":"TOP_CENTER","margin":0,"top":0,"bottom":60,"gap":12,"tabsTop":776,"tabsBottom":844,"sab":"0px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  システムバーなし：記録の入力：バナーを出さず、場所もあけない（{"barTop":0,"banner":false}）
+OK  新しい WebView・3ボタン（ステータスバー CSS 24・プラグイン 24）：map：バナーは最上部・上の帯との間 12px・押せる部品はバナー±12px に無い・タブは普通の位置（{"pos":"TOP_CENTER","margin":0,"top":24,"bottom":84,"gap":12,"tabsTop":728,"tabsBottom":844,"sab":"48px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  新しい WebView・3ボタン：map：押しても閉じない範囲＝実際のバナーの位置±16px（{"pos":"TOP_CENTER","margin":0,"top":24,"bottom":84,"gap":12,"tabsTop":728,"tabsBottom":844,"sab":"48px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  新しい WebView・3ボタン（ステータスバー CSS 24・プラグイン 24）：list：バナーは最上部・上の帯との間 12px・押せる部品はバナー±12px に無い・タブは普通の位置（{"pos":"TOP_CENTER","margin":0,"top":24,"bottom":84,"gap":12,"tabsTop":728,"tabsBottom":844,"sab":"48px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  新しい WebView・3ボタン：list：押しても閉じない範囲＝実際のバナーの位置±16px（{"pos":"TOP_CENTER","margin":0,"top":24,"bottom":84,"gap":12,"tabsTop":728,"tabsBottom":844,"sab":"48px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  新しい WebView・3ボタン（ステータスバー CSS 24・プラグイン 24）：records：バナーは最上部・上の帯との間 12px・押せる部品はバナー±12px に無い・タブは普通の位置（{"pos":"TOP_CENTER","margin":0,"top":24,"bottom":84,"gap":12,"tabsTop":728,"tabsBottom":844,"sab":"48px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  新しい WebView・3ボタン：records：押しても閉じない範囲＝実際のバナーの位置±16px（{"pos":"TOP_CENTER","margin":0,"top":24,"bottom":84,"gap":12,"tabsTop":728,"tabsBottom":844,"sab":"48px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  新しい WebView・3ボタン（ステータスバー CSS 24・プラグイン 24）：zukan：バナーは最上部・上の帯との間 12px・押せる部品はバナー±12px に無い・タブは普通の位置（{"pos":"TOP_CENTER","margin":0,"top":24,"bottom":84,"gap":12,"tabsTop":728,"tabsBottom":844,"sab":"48px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  新しい WebView・3ボタン：zukan：押しても閉じない範囲＝実際のバナーの位置±16px（{"pos":"TOP_CENTER","margin":0,"top":24,"bottom":84,"gap":12,"tabsTop":728,"tabsBottom":844,"sab":"48px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  新しい WebView・3ボタン（ステータスバー CSS 24・プラグイン 24）：omikuji：バナーは最上部・上の帯との間 12px・押せる部品はバナー±12px に無い・タブは普通の位置（{"pos":"TOP_CENTER","margin":0,"top":24,"bottom":84,"gap":12,"tabsTop":728,"tabsBottom":844,"sab":"48px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  新しい WebView・3ボタン：omikuji：押しても閉じない範囲＝実際のバナーの位置±16px（{"pos":"TOP_CENTER","margin":0,"top":24,"bottom":84,"gap":12,"tabsTop":728,"tabsBottom":844,"sab":"48px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  新しい WebView・3ボタン：店の詳細：バナーは同じ位置（出し直しなし）・ページの上の帯との間 12px・押せる部品が近くに無い・押しても閉じない範囲もそこ（{"pos":"TOP_CENTER","margin":0,"top":24,"bottom":84,"gap":12,"tabsTop":728,"tabsBottom":844,"sab":"48px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  新しい WebView・3ボタン：記録の入力：バナーを出さず、場所もあけない（{"barTop":24,"banner":false}）
+OK  新しい WebView・ジェスチャー（パンチホール）（ステータスバー CSS 40・プラグイン 40）：map：バナーは最上部・上の帯との間 12px・押せる部品はバナー±12px に無い・タブは普通の位置（{"pos":"TOP_CENTER","margin":0,"top":40,"bottom":100,"gap":12,"tabsTop":752,"tabsBottom":844,"sab":"24px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  新しい WebView・ジェスチャー（パンチホール）：map：押しても閉じない範囲＝実際のバナーの位置±16px（{"pos":"TOP_CENTER","margin":0,"top":40,"bottom":100,"gap":12,"tabsTop":752,"tabsBottom":844,"sab":"24px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  新しい WebView・ジェスチャー（パンチホール）（ステータスバー CSS 40・プラグイン 40）：list：バナーは最上部・上の帯との間 12px・押せる部品はバナー±12px に無い・タブは普通の位置（{"pos":"TOP_CENTER","margin":0,"top":40,"bottom":100,"gap":12,"tabsTop":752,"tabsBottom":844,"sab":"24px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  新しい WebView・ジェスチャー（パンチホール）：list：押しても閉じない範囲＝実際のバナーの位置±16px（{"pos":"TOP_CENTER","margin":0,"top":40,"bottom":100,"gap":12,"tabsTop":752,"tabsBottom":844,"sab":"24px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  新しい WebView・ジェスチャー（パンチホール）（ステータスバー CSS 40・プラグイン 40）：records：バナーは最上部・上の帯との間 12px・押せる部品はバナー±12px に無い・タブは普通の位置（{"pos":"TOP_CENTER","margin":0,"top":40,"bottom":100,"gap":12,"tabsTop":752,"tabsBottom":844,"sab":"24px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  新しい WebView・ジェスチャー（パンチホール）：records：押しても閉じない範囲＝実際のバナーの位置±16px（{"pos":"TOP_CENTER","margin":0,"top":40,"bottom":100,"gap":12,"tabsTop":752,"tabsBottom":844,"sab":"24px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  新しい WebView・ジェスチャー（パンチホール）（ステータスバー CSS 40・プラグイン 40）：zukan：バナーは最上部・上の帯との間 12px・押せる部品はバナー±12px に無い・タブは普通の位置（{"pos":"TOP_CENTER","margin":0,"top":40,"bottom":100,"gap":12,"tabsTop":752,"tabsBottom":844,"sab":"24px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  新しい WebView・ジェスチャー（パンチホール）：zukan：押しても閉じない範囲＝実際のバナーの位置±16px（{"pos":"TOP_CENTER","margin":0,"top":40,"bottom":100,"gap":12,"tabsTop":752,"tabsBottom":844,"sab":"24px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  新しい WebView・ジェスチャー（パンチホール）（ステータスバー CSS 40・プラグイン 40）：omikuji：バナーは最上部・上の帯との間 12px・押せる部品はバナー±12px に無い・タブは普通の位置（{"pos":"TOP_CENTER","margin":0,"top":40,"bottom":100,"gap":12,"tabsTop":752,"tabsBottom":844,"sab":"24px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  新しい WebView・ジェスチャー（パンチホール）：omikuji：押しても閉じない範囲＝実際のバナーの位置±16px（{"pos":"TOP_CENTER","margin":0,"top":40,"bottom":100,"gap":12,"tabsTop":752,"tabsBottom":844,"sab":"24px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  新しい WebView・ジェスチャー（パンチホール）：店の詳細：バナーは同じ位置（出し直しなし）・ページの上の帯との間 12px・押せる部品が近くに無い・押しても閉じない範囲もそこ（{"pos":"TOP_CENTER","margin":0,"top":40,"bottom":100,"gap":12,"tabsTop":752,"tabsBottom":844,"sab":"24px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  新しい WebView・ジェスチャー（パンチホール）：記録の入力：バナーを出さず、場所もあけない（{"barTop":40,"banner":false}）
+OK  古い WebView・3ボタン（decor に余白）（ステータスバー CSS 0・プラグイン 0）：map：バナーは最上部・上の帯との間 12px・押せる部品はバナー±12px に無い・タブは普通の位置（{"pos":"TOP_CENTER","margin":0,"top":0,"bottom":60,"gap":12,"tabsTop":704,"tabsBottom":772,"sab":"0px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  古い WebView・3ボタン（decor に余白）：map：押しても閉じない範囲＝実際のバナーの位置±16px（{"pos":"TOP_CENTER","margin":0,"top":0,"bottom":60,"gap":12,"tabsTop":704,"tabsBottom":772,"sab":"0px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  古い WebView・3ボタン（decor に余白）（ステータスバー CSS 0・プラグイン 0）：list：バナーは最上部・上の帯との間 12px・押せる部品はバナー±12px に無い・タブは普通の位置（{"pos":"TOP_CENTER","margin":0,"top":0,"bottom":60,"gap":12,"tabsTop":704,"tabsBottom":772,"sab":"0px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  古い WebView・3ボタン（decor に余白）：list：押しても閉じない範囲＝実際のバナーの位置±16px（{"pos":"TOP_CENTER","margin":0,"top":0,"bottom":60,"gap":12,"tabsTop":704,"tabsBottom":772,"sab":"0px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  古い WebView・3ボタン（decor に余白）（ステータスバー CSS 0・プラグイン 0）：records：バナーは最上部・上の帯との間 12px・押せる部品はバナー±12px に無い・タブは普通の位置（{"pos":"TOP_CENTER","margin":0,"top":0,"bottom":60,"gap":12,"tabsTop":704,"tabsBottom":772,"sab":"0px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  古い WebView・3ボタン（decor に余白）：records：押しても閉じない範囲＝実際のバナーの位置±16px（{"pos":"TOP_CENTER","margin":0,"top":0,"bottom":60,"gap":12,"tabsTop":704,"tabsBottom":772,"sab":"0px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  古い WebView・3ボタン（decor に余白）（ステータスバー CSS 0・プラグイン 0）：zukan：バナーは最上部・上の帯との間 12px・押せる部品はバナー±12px に無い・タブは普通の位置（{"pos":"TOP_CENTER","margin":0,"top":0,"bottom":60,"gap":12,"tabsTop":704,"tabsBottom":772,"sab":"0px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  古い WebView・3ボタン（decor に余白）：zukan：押しても閉じない範囲＝実際のバナーの位置±16px（{"pos":"TOP_CENTER","margin":0,"top":0,"bottom":60,"gap":12,"tabsTop":704,"tabsBottom":772,"sab":"0px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  古い WebView・3ボタン（decor に余白）（ステータスバー CSS 0・プラグイン 0）：omikuji：バナーは最上部・上の帯との間 12px・押せる部品はバナー±12px に無い・タブは普通の位置（{"pos":"TOP_CENTER","margin":0,"top":0,"bottom":60,"gap":12,"tabsTop":704,"tabsBottom":772,"sab":"0px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  古い WebView・3ボタン（decor に余白）：omikuji：押しても閉じない範囲＝実際のバナーの位置±16px（{"pos":"TOP_CENTER","margin":0,"top":0,"bottom":60,"gap":12,"tabsTop":704,"tabsBottom":772,"sab":"0px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  古い WebView・3ボタン（decor に余白）：店の詳細：バナーは同じ位置（出し直しなし）・ページの上の帯との間 12px・押せる部品が近くに無い・押しても閉じない範囲もそこ（{"pos":"TOP_CENTER","margin":0,"top":0,"bottom":60,"gap":12,"tabsTop":704,"tabsBottom":772,"sab":"0px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  古い WebView・3ボタン（decor に余白）：記録の入力：バナーを出さず、場所もあけない（{"barTop":0,"banner":false}）
+OK  古い WebView・ジェスチャー（ステータスバー CSS 0・プラグイン 0）：map：バナーは最上部・上の帯との間 12px・押せる部品はバナー±12px に無い・タブは普通の位置（{"pos":"TOP_CENTER","margin":0,"top":0,"bottom":60,"gap":12,"tabsTop":736,"tabsBottom":804,"sab":"0px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  古い WebView・ジェスチャー：map：押しても閉じない範囲＝実際のバナーの位置±16px（{"pos":"TOP_CENTER","margin":0,"top":0,"bottom":60,"gap":12,"tabsTop":736,"tabsBottom":804,"sab":"0px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  古い WebView・ジェスチャー（ステータスバー CSS 0・プラグイン 0）：list：バナーは最上部・上の帯との間 12px・押せる部品はバナー±12px に無い・タブは普通の位置（{"pos":"TOP_CENTER","margin":0,"top":0,"bottom":60,"gap":12,"tabsTop":736,"tabsBottom":804,"sab":"0px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  古い WebView・ジェスチャー：list：押しても閉じない範囲＝実際のバナーの位置±16px（{"pos":"TOP_CENTER","margin":0,"top":0,"bottom":60,"gap":12,"tabsTop":736,"tabsBottom":804,"sab":"0px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  古い WebView・ジェスチャー（ステータスバー CSS 0・プラグイン 0）：records：バナーは最上部・上の帯との間 12px・押せる部品はバナー±12px に無い・タブは普通の位置（{"pos":"TOP_CENTER","margin":0,"top":0,"bottom":60,"gap":12,"tabsTop":736,"tabsBottom":804,"sab":"0px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  古い WebView・ジェスチャー：records：押しても閉じない範囲＝実際のバナーの位置±16px（{"pos":"TOP_CENTER","margin":0,"top":0,"bottom":60,"gap":12,"tabsTop":736,"tabsBottom":804,"sab":"0px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  古い WebView・ジェスチャー（ステータスバー CSS 0・プラグイン 0）：zukan：バナーは最上部・上の帯との間 12px・押せる部品はバナー±12px に無い・タブは普通の位置（{"pos":"TOP_CENTER","margin":0,"top":0,"bottom":60,"gap":12,"tabsTop":736,"tabsBottom":804,"sab":"0px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  古い WebView・ジェスチャー：zukan：押しても閉じない範囲＝実際のバナーの位置±16px（{"pos":"TOP_CENTER","margin":0,"top":0,"bottom":60,"gap":12,"tabsTop":736,"tabsBottom":804,"sab":"0px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  古い WebView・ジェスチャー（ステータスバー CSS 0・プラグイン 0）：omikuji：バナーは最上部・上の帯との間 12px・押せる部品はバナー±12px に無い・タブは普通の位置（{"pos":"TOP_CENTER","margin":0,"top":0,"bottom":60,"gap":12,"tabsTop":736,"tabsBottom":804,"sab":"0px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  古い WebView・ジェスチャー：omikuji：押しても閉じない範囲＝実際のバナーの位置±16px（{"pos":"TOP_CENTER","margin":0,"top":0,"bottom":60,"gap":12,"tabsTop":736,"tabsBottom":804,"sab":"0px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  古い WebView・ジェスチャー：店の詳細：バナーは同じ位置（出し直しなし）・ページの上の帯との間 12px・押せる部品が近くに無い・押しても閉じない範囲もそこ（{"pos":"TOP_CENTER","margin":0,"top":0,"bottom":60,"gap":12,"tabsTop":736,"tabsBottom":804,"sab":"0px","zoneOk":true,"overlap":[],"showCount":1}）
+OK  古い WebView・ジェスチャー：記録の入力：バナーを出さず、場所もあけない（{"barTop":0,"banner":false}）
+OK  起動時に店のデータの最新版を読み、形を確かめて使う
+OK  現在地を使わないと東京駅が中心
+OK  起動して3秒以内に店が地図に出る（2回目以降）（2316・2462・2399 ms）
+OK  コンソールにエラーが無い
+
+すべて OK
+EXIT 0

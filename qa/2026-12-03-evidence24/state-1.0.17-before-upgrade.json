@@ -1,0 +1,29 @@
+{
+ "title": "らーめん巡礼帖",
+ "appbar": "らーめん巡礼帖",
+ "records": [
+  {
+   "shop": "津軽煮干 ひらこ屋",
+   "stars": 4,
+   "memo": "QA24 1.0.17で保存した記録",
+   "photos": [
+    15136
+   ],
+   "date": "2026-12-03"
+  }
+ ],
+ "wantShops": [
+  "n6302992886"
+ ],
+ "myShops": 0,
+ "dbs": [
+  "ramen-junreicho"
+ ],
+ "ls": {
+  "rj.skins": "{\"v\":2,\"owned\":{\"theme-ai\":{\"until\":1798866005643,\"total\":2592000000}},\"selected\":{\"theme\":\"theme-ai\"}}",
+  "rj.omikuji": "{\"day\":\"2026-12-03\",\"draws\":1,\"credits\":0,\"fallbackUsed\":false}",
+  "rj.interstitial": "{\"saves\":1,\"lastShownAt\":null}",
+  "rj.lastExport": "2026-12-03",
+  "rj.location": "no"
+ }
+}
