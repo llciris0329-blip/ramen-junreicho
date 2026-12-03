@@ -1,3 +1,4 @@
+# 【1.0.18 から使わない】アイコンは Codex で作った絵（docs/icon-final/rakore-icon-source.png）から tools/app/make-icons.py で作る。これを走らせると src/assets のアイコンが前の絵に戻るので注意。
 # アプリのアイコン（src/assets/icon-*.png）を図形だけで描く（他所の画像は使わない）。
 # 使い方：python3 tools/app/draw-icon.py（Pillow が必要）。のれんの朱赤の地に、生成りの丼（橙の帯）・白い麺・箸。
 import os

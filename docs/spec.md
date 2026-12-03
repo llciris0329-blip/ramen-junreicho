@@ -427,7 +427,19 @@ projects/ramen-app/
 - 見出しの字を足したら `node tools/app/build-title-font.mjs <TTF>` で作り直す。npm test が `tools/lib/title-text.mjs` で画面のコードから見出しの字を集め、一覧に無い字があれば知らせる。
 - 確かめ方：`node tools/app/title-check.mjs`（Playwright）。360px 幅・明るい／ダークの両方で、地図・リスト・記録・図鑑・おみくじ・設定の題と、いちばん長いページの題（「プライバシーポリシー」296px にちょうど収まる）が1行に収まること、書体が読み込まれたこと、本文はシステムの書体のままのこと、上の帯の高さが変わらないことを確かめ、`docs/screens/rakore-{map,list,omikuji,settings}.png`（と `-dark`）を撮る。check:web も通す。
 - 気をつけること：Dela Gothic One は画数の多い漢字（「設」など）が 20px ではつぶれ気味になる。題を足すときは短く、なるべくかな・カタカナで。これより長い題は省略（…）になる。
-- アイコンの案（まだ使わない）：`docs/icon-drafts/`（A〜D と比べる紙 sheet.png。`tools/app/draw-icon-drafts.py`）。オーナーが選ぶまでアイコンは今のまま。
+- アイコンの案：`docs/icon-drafts/`（A〜D と比べる紙 sheet.png。`tools/app/draw-icon-drafts.py`）。この中からではなく、下の「アプリのアイコン」に決まった。
+
+### アプリのアイコン（1.0.18・2026-12-03 オーナーが決定）
+- **もとの絵**：`docs/icon-final/rakore-icon-source.png`（1254×1254・RGB）。朱赤の地（#A3261F）に、生成りの「ラーコレ」の文字・上に湯気・下に丼（雷紋の帯・橙の麺）。
+  **Codex の画像生成（$imagegen）で作った AI 生成の画像**で、当社のオリジナルの絵（他所のロゴや画像はまねていない）。ここだけ AI 画像を使い、ほかの絵（ストアの画像・画面のアイコン）は使わない。
+- **作り直し方**：`python3 tools/app/make-icons.py`（Pillow と numpy）。もとの絵を替えたら、これと `node tools/app/store-images.mjs --feature`（フィーチャーグラフィック）を走らせる。作った画像はすべて git に入れる。前の `tools/app/draw-icon.py`（図形で描いた丼のアイコン）はもう使わない。
+- 作るもの：
+  - Android のアダプティブアイコン（`mipmap-anydpi-v26`）：背景＝地の色 `@color/ic_launcher_background`（もとの絵の外周の色の中央値。今は #A3261F）、前景＝`ic_launcher_foreground.png`（各密度。絵を縮め、文字と丼のすべてが 108dp の中央の安全な円＝直径 66dp に入る。いちばん外の所で直径約 65dp）。前景は「地の色を透明にする」方法で抜くので、背景に重ねると絵と同じ色になり継ぎ目が出ない。モノクロのレイヤー（テーマのアイコン）は前からないので作らない
+  - 古い Android（7.x 以下）：`ic_launcher.png`（角を 20% 丸めた四角）・`ic_launcher_round.png`（丸）。絵をそのまま縮める（丸で切っても文字・丼は切れない）
+  - スプラッシュ画面（生成りの地の中央にアイコン）・Android 12 以上のスプラッシュのアイコン（`drawable-nodpi/splash_icon.png`）
+  - Web 版：`src/assets/icon-192.png`（ファビコンも兼ねる）・`icon-512.png`・`icon-512-maskable.png`（中央 80% の円に絵が入る）
+  - Google Play：`store/icon-512.png`（512×512・32bit の PNG・角は丸めない。Play が角を丸めても文字は切れない）
+- 確かめた見え方：`docs/icon-final/preview-masks.png`（丸・スクワークル・角丸の四角で切ったもの、Play、maskable、48px。緑の線＝安全な円）。エミュレーターのアプリ一覧の見え方：`docs/icon-final/launcher.png`。
 
 ## 25. 残件（次にコードを触るときに直す）
 - ~~`src/js/app.js` のコメントに「地図の画面にはもともと広告を出さない」が残っている~~（1.0.14 で直した）（1.0.9 から地図にもバナーを出す。15章）。審査5回目（review/2026-12-01-review-5.md）の指摘。書類だけの修正の回なので、コードは次に触るときに直す

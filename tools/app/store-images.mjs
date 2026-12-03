@@ -1,8 +1,10 @@
 // Google Play 用の画像を作る（npm run store:images）。
 // ・スマホのスクリーンショット 6 枚：Web 版を 360×560 の画面・倍率3 で撮り、上に説明の帯（240px）を付けて 1080×1920 の PNG にする
-// ・フィーチャーグラフィック：1024×500 の PNG を HTML/CSS で作る（アイコンと同じ配色：のれんの朱赤。AI 画像は使わない）
+// ・フィーチャーグラフィック：1024×500 の PNG を HTML/CSS で作る（のれんの朱赤の地に、アプリのアイコン src/assets/icon-512.png と文字）
+//   アイコンは 1.0.18 から Codex の画像生成で作った絵（docs/icon-final/。tools/app/make-icons.py）。そのほかの絵は AI 画像を使わない
 // 見本の記録は架空のメニュー名・メモで作り、写真は図形で描いたラーメンの絵（実在の店の写真は使わない）。Web 版なので広告は写らない。
-// 出力：store/screenshot-1-map.png 〜 screenshot-6-zukan.png、store/feature-graphic.png
+// 出力：store/screenshot-1-map.png 〜 screenshot-6-zukan.png、store/feature-graphic.png（`node tools/app/store-images.mjs --feature` でフィーチャーグラフィックだけ）
+// Google Play のアイコン store/icon-512.png は tools/app/make-icons.py が作る
 import fs from 'fs';
 import path from 'path';
 import { spawn } from 'child_process';
@@ -87,6 +89,8 @@ async function seed(page) {
 }
 
 // ---------- スクリーンショット ----------
+// --feature を付けるとフィーチャーグラフィックだけ作り直す（スクリーンショットにはアプリのアイコンが写らないので、アイコンを替えたときはこれで足りる）
+if (!process.argv.includes('--feature')) {
 const ctx = await browser.newContext({
   viewport: { width: 360, height: 560 }, deviceScaleFactor: 3, locale: 'ja-JP', colorScheme: 'light',
   permissions: ['geolocation'], geolocation: { latitude: SHINJUKU.lat, longitude: SHINJUKU.lon },
@@ -179,6 +183,7 @@ for (const s of shots) {
   await comp.screenshot({ path: path.join(OUT, `screenshot-${s.name}.png`) });
   fs.rmSync(s.file);
   console.log(`store/screenshot-${s.name}.png（${s.caption}）`);
+}
 }
 
 // ---------- フィーチャーグラフィック 1024×500 ----------

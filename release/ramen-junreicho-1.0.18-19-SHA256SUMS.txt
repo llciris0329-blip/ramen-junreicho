@@ -1,2 +1,2 @@
-275fea041b70f6110a76cc0a8f6f785c78ec3bade35bfa5c1594701a2aabbcf7  ramen-junreicho-1.0.18-19-debug.apk
-6e8bde527b8654f7d797ffaa9733c9bb90ec6d94d0feb55e6eea9b992e734530  ramen-junreicho-1.0.18-19-release-unsigned.aab
+02f8442158db50c77d372aa6153a00b02bd7fe9dbc417984ede26c83b40920c2  ramen-junreicho-1.0.18-19-debug.apk
+affab205a9b2b0e74aa6ebfa5d22a797d4a48b827ab910a3d71a1a036ccd62f5  ramen-junreicho-1.0.18-19-release-unsigned.aab
